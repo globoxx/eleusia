@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { io } from 'socket.io-client'
-import { Alert, Snackbar } from '@mui/material'
+import Alert from '@mui/material/Alert'
+import Snackbar from '@mui/material/Snackbar'
 import GameBoard from './components/GameBoard'
 import Home from './components/Home'
-import type { Admission, CreateRoom, GameSocket, ImageSets, RoomData } from './protocol'
+import { applyGameUpdate } from './protocol'
+import type { Admission, CreateRoom, GameSocket, GameUpdate, ImageSets, RoomData } from './protocol'
 
 type Session = { room: string, pseudo: string, data: RoomData }
 
@@ -12,22 +14,35 @@ function App() {
   const activeRoom = React.useRef('')
   const [session, setSession] = useState<Session | null>(null)
   const [images, setImages] = useState<ImageSets>({})
+  const requestedImages = React.useRef(false)
   const [connected, setConnected] = useState(false)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
 
+  const requestImages = useCallback(() => {
+    if (!socket.connected || requestedImages.current) return
+    requestedImages.current = true
+    socket.emit('requestImages')
+  }, [socket])
+
   useEffect(() => {
+    let completed: number | null = null
+    let awaitingSnapshot = false
     const onConnect = () => setConnected(true)
     const onError = () => setMessage('Impossible de se connecter au serveur.')
     const onDisconnect = () => {
       setConnected(false)
       setPending(false)
+      requestedImages.current = false
+      setImages({})
       setSession(null)
       setMessage(activeRoom.current ? 'Connexion perdue. Vous avez quitté la salle.' : 'Connexion perdue.')
       activeRoom.current = ''
     }
     const onRoom = (data: RoomData) => {
       if (!activeRoom.current) return
+      completed = data.hasStarted ? data.history.length : null
+      awaitingSnapshot = false
       if (data.hasFinished && !data.hasStarted) {
         socket.emit('leaveRoom', activeRoom.current)
         activeRoom.current = ''
@@ -36,6 +51,18 @@ function App() {
         return
       }
       setSession(previous => previous && { ...previous, data })
+    }
+    const onGameUpdate = (update: GameUpdate) => {
+      if (!activeRoom.current || awaitingSnapshot) return
+      // A missing correction cannot be reconstructed from the latest points.
+      if (completed === null || update.completed > completed + 1) {
+        awaitingSnapshot = true
+        socket.emit('requestRoomData')
+        return
+      }
+      if (update.completed < completed) return
+      completed = update.completed
+      setSession(previous => previous && { ...previous, data: applyGameUpdate(previous.data, update) })
     }
     const onTimer = (roundId: number, timer: number) => {
       setSession(previous => {
@@ -49,6 +76,7 @@ function App() {
     socket.on('connect_error', onError)
     socket.on('updateImages', setImages)
     socket.on('updateRoomData', onRoom)
+    socket.on('gameUpdate', onGameUpdate)
     socket.on('timer', onTimer)
     socket.connect()
     return () => {
@@ -57,6 +85,7 @@ function App() {
       socket.off('connect_error', onError)
       socket.off('updateImages', setImages)
       socket.off('updateRoomData', onRoom)
+      socket.off('gameUpdate', onGameUpdate)
       socket.off('timer', onTimer)
       socket.disconnect()
     }
@@ -96,7 +125,7 @@ function App() {
       {session
         ? <GameBoard socket={socket} pseudo={session.pseudo} room={session.room}
             roomData={session.data} callbackLeaveRoom={leave} />
-        : <Home allImages={images} disabled={!connected || pending} onEnter={enter} />
+        : <Home allImages={images} disabled={!connected || pending} onEnter={enter} onRequestImages={requestImages} />
       }
       <Snackbar open={!!message} autoHideDuration={6000} onClose={() => setMessage('')}>
         <Alert className="app-alert" closeText="Fermer" onClose={() => setMessage('')} severity="error">{message}</Alert>

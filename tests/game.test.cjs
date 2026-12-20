@@ -1,8 +1,9 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { once } = require('node:events')
+const { EventEmitter, once } = require('node:events')
 const { io } = require('socket.io-client')
 const { createGameServer } = require('../server.ts')
+const { applyGameUpdate } = require('../src/protocol.ts')
 
 const cards = ['red.png', 'black.png', 'blue.png']
 const config = {
@@ -11,9 +12,9 @@ const config = {
 }
 
 // Real transport, manual clock. No sleeps or assumptions about the random draw.
-async function classroom(t) {
+async function classroom(t, deck = cards) {
   let now = 1000
-  const server = createGameServer({ images: { cards }, now: () => now, intervalMs: 0 })
+  const server = createGameServer({ images: { cards: deck }, now: () => now, intervalMs: 0 })
   const clients = []
   t.after(async () => {
     for (const socket of clients) socket.disconnect()
@@ -26,7 +27,18 @@ async function classroom(t) {
       transports: ['websocket'], reconnection: false, forceNew: true
     })
     clients.push(s)
-    assert.deepEqual(await receive(s, 'updateImages'), { cards })
+    const changes = new EventEmitter()
+    let room
+    function publish(snapshot) {
+      room = snapshot
+      changes.emit('state', room)
+    }
+    s.changes = changes
+    s.on('updateRoomData', publish)
+    s.on('gameUpdate', update => publish(applyGameUpdate(room, update)))
+    s.catalogues = []
+    s.on('updateImages', sets => s.catalogues.push(sets))
+    await receive(s, 'connect')
     return s
   }
   const create = async (options = {}) => {
@@ -61,7 +73,7 @@ function receive(socket, event = 'updateRoomData', matches = () => true) {
   })
 }
 
-const change = (s, predicate) => receive(s, 'updateRoomData', predicate)
+const change = (s, predicate) => receive(s.changes, 'state', predicate)
 const request = (s, event, ...args) => s.timeout(3000).emitWithAck(event, ...args)
 const vote = (s, round, value, ai = false, id = 'A') => request(s, 'vote', id, round, value, ai)
 function start(host, player, id = 'A') {
@@ -69,6 +81,19 @@ function start(host, player, id = 'A') {
   host.emit('startGame', id)
   return state
 }
+
+test('le catalogue est transmis uniquement sur demande à la préparation', async t => {
+  const { create, join } = await classroom(t)
+  const host = await create()
+  const student = await join()
+  assert.deepEqual(host.catalogues, [])
+  assert.deepEqual(student.catalogues, [])
+  const response = receive(host, 'updateImages')
+  host.emit('requestImages')
+  assert.deepEqual(await response, { cards })
+  await start(host, student)
+  assert.deepEqual(student.catalogues, [])
+})
 
 test('le départ d’un homonyme est limité à sa salle et à sa connexion', async t => {
   const { create, join } = await classroom(t)
@@ -212,19 +237,24 @@ test('30 élèves, barème signé, aucun envoi complet par vote, bilan identique
   const host = await create()
   const players = await Promise.all(Array.from({ length: 30 }, (_, i) => join('E' + i)))
   const snapshots = []
+  const updates = []
   const scores = [-100, -50, 0, 50, 100]
   const all = [host, ...players]
   const ready = all.map(s => change(s, data => data.hasStarted))
   host.emit('startGame', 'A')
   const [first] = await Promise.all(ready)
-  for (const s of all) s.on('updateRoomData', data => snapshots.push(data))
+  for (const s of all) {
+    s.on('updateRoomData', data => snapshots.push(data))
+    s.on('gameUpdate', data => updates.push(data))
+  }
   const results = all.map(s => change(s, data => data.history.length > 0))
   const accepted = await Promise.all(players.map((s, i) => vote(s, first.roundId, scores[i % 5] / 100)))
   assert.ok(accepted.every(Boolean))
   assert.ok(await vote(host, first.roundId, 1))
-  const [second] = await Promise.all(results)
-  assert.equal(snapshots.length, 31)
-  for (const snapshot of snapshots) assert.deepEqual(snapshot, second)
+  const [second, ...others] = await Promise.all(results)
+  assert.equal(snapshots.length, 0)
+  assert.equal(updates.length, 31)
+  for (const other of others) assert.deepEqual(other, second)
   for (const [i] of players.entries()) {
     const expected = scores[i % 5]
     assert.deepEqual(second.users['E' + i], { totalScore: expected, lastScore: expected, allScores: [expected] })
@@ -256,4 +286,53 @@ test('une pause à la frontière de deux tours fige le nouveau tour sans compter
   // Wait for each socket to process its own leave before reusing the code.
   assert.equal(await vote(player, state.roundId, 1), false)
   assert.ok((await request(host, 'createRoom', config)).ok)
+})
+
+test('198 tours sans renvoi des historiques, avec bilan identique à une resynchronisation', async t => {
+  const deck = Array.from({ length: 198 }, (_, i) => `image-${i}.jpg`)
+  const { create, join } = await classroom(t, deck)
+  const host = await create({ autoRun: true, acceptedImages: deck.slice(0, 80) })
+  const player = await join()
+  let state = await start(host, player)
+  const updates = []
+  player.on('gameUpdate', data => updates.push(data))
+  for (let i = 0; i < deck.length; i++) {
+    const next = change(player, room => room.history.length === i + 1)
+    assert.ok(await vote(player, state.roundId, 1))
+    state = await next
+  }
+  assert.equal(updates.length, deck.length)
+  for (const update of updates) {
+    assert.ok(!('history' in update))
+    assert.ok(!('users' in update))
+    assert.equal(typeof update.scores.Alex, 'number')
+  }
+  assert.ok(state.hasFinished)
+  assert.equal(state.history.length, deck.length)
+  assert.equal(new Set(state.history.map(turn => turn.image)).size, deck.length)
+  assert.equal(state.users.Alex.allScores.length, deck.length)
+  assert.equal(state.users.Alex.totalScore, (80 - 118) * 100)
+  const snapshot = receive(player, 'updateRoomData')
+  player.emit('requestRoomData')
+  assert.deepEqual(await snapshot, state)
+})
+
+test('un départ peut clôturer la manche et retire le joueur des scores de tous', async t => {
+  const { create, join } = await classroom(t)
+  const host = await create()
+  const alex = await join()
+  const sam = await join('Sam')
+  const first = await start(host, alex)
+  assert.ok(await vote(host, first.roundId, 1))
+  assert.ok(await vote(alex, first.roundId, -0.7))
+  const next = change(alex, state => state.history.length === 1)
+  sam.disconnect()
+  const second = await next
+  assert.equal(second.users.Sam, undefined)
+  assert.deepEqual(second.users.Alex.allScores, [-70])
+  const paused = change(alex, state => state.paused)
+  host.emit('pause', 'A')
+  const frozen = await paused
+  assert.equal(frozen.users, second.users)
+  assert.equal(frozen.history, second.history)
 })

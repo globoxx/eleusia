@@ -1,3 +1,4 @@
+import CollectionThumbnail from './CollectionThumbnail'
 import React, { useState } from 'react'
 import Tooltip from '@mui/material/Tooltip'
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded'
@@ -104,7 +105,7 @@ export default function RoomSettings({ allImages, active, disabled, onCreate }: 
           <div className="field-label">Aperçu de la collection</div>
           <div className="settings-preview" key={imageSet}>
             {images.length ? images.slice(0, 50).map(image => (
-              <img key={image} src={image} alt="" loading="lazy" />
+              <CollectionThumbnail key={image} image={image} />
             )) : <span>Choisissez une collection pour voir ses images.</span>}
           </div>
         </div>

@@ -14,7 +14,7 @@ import UsersTable from './UsersTable'
 import PointsFeedback from './Modals/PointsModal'
 import Timer from './Timer'
 import EndOfGameModal from './Modals/EndOfGameModal'
-import MyModel from './AIModel'
+import type MyModel from './AIModel'
 
 const marks = [
     { value: -1, label: 'Refuser' },
@@ -24,29 +24,29 @@ const marks = [
     { value: 1, label: 'Accepter' }
 ]
 
-function loadImage(url: string): Promise<HTMLImageElement> {
-    return new Promise((resolve, reject) => {
-        const img = new Image()
-        img.onload = () => resolve(img)
-        img.onerror = reject
-        img.src = url
-    })
-}
-
 function useAIPlayer(socket: GameSocket, room: string, enabled: boolean, roomData: RoomData) {
     const { roundId, currentImage, history, paused, timer } = roomData
     const open = enabled && !paused && timer > 0
     const pending = useRef<{ roundId: number, result: Promise<number | undefined> }>()
     const sent = useRef<number>()
+    const modelRef = useRef<typeof MyModel>()
 
     useEffect(() => {
         if (!enabled) return
-        MyModel.initialize().catch(error => console.error('Error initializing model:', error))
+        let active = true
+        import('./AIModel').then(module => {
+            if (!active) return
+            modelRef.current = module.default
+            return modelRef.current.initialize()
+        }).catch(error => console.error('Error initializing model:', error))
         return () => {
+            active = false
             pending.current = undefined
-            MyModel.dispose()
+            sent.current = undefined
+            void modelRef.current?.dispose()
+            modelRef.current = undefined
         }
-    }, [enabled])
+    }, [enabled, room])
 
     useEffect(() => {
         if (!open || !currentImage || !history.length || sent.current === roundId) return
@@ -57,14 +57,15 @@ function useAIPlayer(socket: GameSocket, room: string, enabled: boolean, roomDat
             const previous = pending.current?.result ?? Promise.resolve()
             const result = previous.then(async () => {
                 if (pending.current?.roundId !== roundId) return
-                await MyModel.initialize()
-                const images = await Promise.all(history.map(turn => loadImage(turn.image)))
+                // Retry a failed chunk request when a new round starts.
+                const model = modelRef.current ?? (await import('./AIModel')).default
                 if (pending.current?.roundId !== roundId) return
-                await MyModel.trainModel(images, history.map(turn => turn.label === 1 ? 1 : 0))
+                modelRef.current = model
+                await model.initialize()
                 if (pending.current?.roundId !== roundId) return
-                const image = await loadImage(currentImage)
+                await model.trainModel(history.map(turn => turn.image), history.map(turn => turn.label === 1 ? 1 : 0))
                 if (pending.current?.roundId !== roundId) return
-                const prediction = await MyModel.predictImage(image)
+                const prediction = await model.predictImage(currentImage)
                 return Number((prediction[1] * 2 - 1).toFixed(2))
             }).catch(error => {
                 console.error('Error predicting image:', error)

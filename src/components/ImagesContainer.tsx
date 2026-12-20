@@ -22,11 +22,16 @@ export function historyGrid(count: number, width: number, height: number, aspect
     return { columns, rows: Math.ceil(count / columns), gap }
 }
 
-function Thumbnails({ images, accepted }: HistoryProps) {
+type Preview = { src: string, above: boolean } | null
+
+// Pointer changes update only the floating preview. Keep the grid and its
+// ResizeObserver independent of mouse movement, including on the last round.
+const Thumbnails = React.memo(function Thumbnails({ images, accepted, setPreview }: HistoryProps & {
+    setPreview: (preview: Preview) => void
+}) {
     const list = useRef<HTMLUListElement>(null)
     const [size, setSize] = useState({ width: 0, height: 0 })
     const [aspect, setAspect] = useState(1)
-    const [preview, setPreview] = useState<{ src: string, above: boolean } | null>(null)
     const words = images[0].startsWith('images/words/')
     // The words occupy the middle 16% band of each 360 × 270 slide (see CSS).
     const tileAspect = words ? 360 / (270 * 0.16) : aspect
@@ -37,20 +42,6 @@ function Thumbnails({ images, accepted }: HistoryProps) {
         const middle = column ? column.top + column.height / 2 : window.innerHeight / 2
         setPreview({ src, above: rect.top + rect.height / 2 > middle })
     }
-
-    useEffect(() => {
-        if (!preview) return
-        const dismiss = () => setPreview(null)
-        const onKey = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') dismiss()
-        }
-        window.addEventListener('keydown', onKey)
-        window.addEventListener('blur', dismiss)
-        return () => {
-            window.removeEventListener('keydown', onKey)
-            window.removeEventListener('blur', dismiss)
-        }
-    }, [preview])
 
     useLayoutEffect(() => {
         const element = list.current
@@ -68,41 +59,45 @@ function Thumbnails({ images, accepted }: HistoryProps) {
 
     const { columns, rows, gap } = historyGrid(images.length, size.width, size.height, tileAspect)
     return (
-        <>
-            <ul ref={list} className="game-thumbs" data-words={words} aria-label={accepted ? 'Images acceptées' : 'Images refusées'}
-                style={{
-                    gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-                    gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
-                    gap
-                }}>
-                {images.map((image, index) => (
-                    <li key={image} data-previewed={preview?.src === image}
-                        onMouseEnter={event => showPreview(event.currentTarget, image)}
-                        onMouseLeave={() => setPreview(null)}>
-                        <img src={image} alt={accepted ? 'Accepté' : 'Refusé'}
-                            onLoad={!words && index === images.length - 1 ? event => {
-                                // Use the first correction as a stable reference for the collection's format.
-                                const { naturalWidth, naturalHeight } = event.currentTarget
-                                setAspect(naturalWidth / naturalHeight)
-                            } : undefined} />
-                    </li>
-                ))}
-            </ul>
-            {preview && (
-                <div className="history-preview" aria-hidden="true"
-                    data-above={preview.above} data-words={words}>
-                    <span className={accepted ? 'game-yes' : 'game-no'}>
-                        {accepted ? <CheckRounded /> : <CloseRounded />}
-                        {accepted ? 'Acceptée' : 'Refusée'}
-                    </span>
-                    <img key={preview.src} src={preview.src} alt="" />
-                </div>
-            )}
-        </>
+        <ul ref={list} className="game-thumbs" data-words={words} aria-label={accepted ? 'Images acceptées' : 'Images refusées'}
+            style={{
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+                gap
+            }}>
+            {images.map((image, index) => (
+                <li key={image}
+                    onMouseEnter={event => showPreview(event.currentTarget, image)}
+                    onMouseLeave={() => setPreview(null)}>
+                    <img decoding="async" src={image} alt={accepted ? 'Accepté' : 'Refusé'}
+                        onLoad={!words && index === images.length - 1 ? event => {
+                            // Use the first correction as a stable reference for the collection's format.
+                            const { naturalWidth, naturalHeight } = event.currentTarget
+                            setAspect(naturalWidth / naturalHeight)
+                        } : undefined} />
+                </li>
+            ))}
+        </ul>
     )
-}
+})
 
 function ImagesContainer({ images, accepted }: HistoryProps) {
+    const [preview, setPreview] = useState<Preview>(null)
+
+    useEffect(() => {
+        if (!preview) return
+        const dismiss = () => setPreview(null)
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') dismiss()
+        }
+        window.addEventListener('keydown', onKey)
+        window.addEventListener('blur', dismiss)
+        return () => {
+            window.removeEventListener('keydown', onKey)
+            window.removeEventListener('blur', dismiss)
+        }
+    }, [preview])
+
     return (
         <section className="panel game-history">
             <h2>
@@ -112,9 +107,19 @@ function ImagesContainer({ images, accepted }: HistoryProps) {
                 {accepted ? 'Acceptées' : 'Refusées'}
             </h2>
             {images.length ? (
-                <Thumbnails images={images} accepted={accepted} />
+                <Thumbnails images={images} accepted={accepted} setPreview={setPreview} />
             ) : (
                 <p className="game-empty">Aucune image {accepted ? 'acceptée' : 'refusée'}</p>
+            )}
+            {preview && (
+                <div className="history-preview" aria-hidden="true"
+                    data-above={preview.above} data-words={preview.src.startsWith('images/words/')}>
+                    <span className={accepted ? 'game-yes' : 'game-no'}>
+                        {accepted ? <CheckRounded /> : <CloseRounded />}
+                        {accepted ? 'Acceptée' : 'Refusée'}
+                    </span>
+                    <img key={preview.src} src={preview.src} alt="" />
+                </div>
             )}
         </section>
     )

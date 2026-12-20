@@ -29,29 +29,33 @@ export default function ScoreChart({ scores, pseudo, isCreator, history }: Score
     const [cumulative, setCumulative] = useState(false)
     const [visible, setVisible] = useState(() => new Set(isCreator ? Object.keys(scores) : [pseudo]))
     const tooltipBox = useRef<HTMLDivElement>(null)
+    const tooltipScore = useRef<HTMLElement>(null)
+    const tooltipImage = useRef<HTMLImageElement>(null)
+    const tooltipCaption = useRef<HTMLDivElement>(null)
     const heading = cumulative ? 'Évolution du score total' : 'Points par prédiction'
     const labels = history.map((_, i) => i + 1)
     if (cumulative) labels.unshift(0)
 
-    const datasets = Object.entries(scores).map(([name, points], index) => {
-        const color = colors[index % colors.length]
-        return {
-            label: name,
-            data: cumulative ? cumulativeSum(points) : points,
-            borderColor: color,
-            backgroundColor: color,
-            borderDash: patterns[Math.floor(index / colors.length) % patterns.length],
-            borderWidth: 2.5,
-            pointRadius: labels.length > 30 ? 0 : 4,
-            pointHoverRadius: 6,
-            hidden: !visible.has(name)
-        }
-    })
+    // Keep legend colours stable while Chart.js only parses the selected players.
+    const legend = Object.keys(scores).map((label, index) => ({
+        label,
+        borderColor: colors[index % colors.length],
+        borderDash: patterns[Math.floor(index / colors.length) % patterns.length]
+    }))
+    const datasets = legend.filter(player => visible.has(player.label)).map(player => ({
+        ...player,
+        data: cumulative ? cumulativeSum(scores[player.label]) : scores[player.label],
+        backgroundColor: player.borderColor,
+        borderWidth: 2.5,
+        pointRadius: labels.length > 30 ? 0 : 4,
+        pointHoverRadius: 6
+    }))
 
     const options: ChartOptions<'line'> = {
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
+        normalized: true,
         interaction: { mode: 'nearest', intersect: false },
         scales: {
             x: { title: { ...title, text: 'Prédiction' }, ticks: { ...ticks, maxTicksLimit: 16 }, grid: { display: false } },
@@ -70,22 +74,27 @@ export default function ScoreChart({ scores, pseudo, isCreator, history }: Score
                 enabled: false,
                 external: ({ chart, tooltip }) => {
                     const box = tooltipBox.current
-                    if (!box) return
+                    const score = tooltipScore.current
+                    const image = tooltipImage.current
+                    const caption = tooltipCaption.current
+                    if (!box || !score || !image || !caption) return
                     const point = tooltip.dataPoints?.[0]
-                    box.hidden = !tooltip.opacity || !point
-                    if (box.hidden) return
+                    if (!tooltip.opacity || !point) {
+                        box.hidden = true
+                        return
+                    }
 
                     // The cumulative series starts at zero, before the first image.
                     const turn = history[point.dataIndex - Number(cumulative)]
-                    const text = document.createElement('strong')
-                    text.textContent = `${point.dataset.label} · ${point.formattedValue} pts`
-                    box.replaceChildren(text)
-                    if (turn) {
-                        const image = document.createElement('img')
-                        image.src = turn.image
-                        image.alt = ''
-                        box.append(image, `Image ${point.label} ${turn.label === 1 ? 'acceptée' : 'refusée'}`)
+                    const text = `${point.dataset.label} · ${point.formattedValue} pts`
+                    if (score.textContent !== text) score.textContent = text
+                    const description = turn ? `Image ${point.label} ${turn.label === 1 ? 'acceptée' : 'refusée'}` : ''
+                    if (caption.textContent !== description) {
+                        caption.textContent = description
+                        image.style.display = turn ? 'block' : 'none'
                     }
+                    if (turn && image.getAttribute('src') !== turn.image) image.src = turn.image
+                    if (box.hidden) box.hidden = false
                     // Keep the image next to the point and fully inside the graph.
                     const left = tooltip.caretX > chart.width / 2 ? tooltip.caretX - box.offsetWidth - 12 : tooltip.caretX + 12
                     box.style.left = `${left}px`
@@ -112,8 +121,8 @@ export default function ScoreChart({ scores, pseudo, isCreator, history }: Score
                 </label>
             </div>
             <div className="chart-legend" role="group" aria-label="Joueurs visibles">
-                {datasets.map(({ label, borderColor, borderDash, hidden }) => (
-                    <button type="button" key={label} onClick={() => togglePlayer(label)} aria-pressed={!hidden}>
+                {legend.map(({ label, borderColor, borderDash }) => (
+                    <button type="button" key={label} onClick={() => togglePlayer(label)} aria-pressed={visible.has(label)}>
                         <svg aria-hidden="true" viewBox="0 0 30 6" width="30" height="6">
                             <path d="M0 3H30" stroke={borderColor} strokeDasharray={borderDash.join(' ')} strokeWidth="3" />
                             <circle fill={borderColor} cx="15" cy="3" r="3" />
@@ -124,7 +133,11 @@ export default function ScoreChart({ scores, pseudo, isCreator, history }: Score
             </div>
             <div className="chart-plot">
                 <Line data={{ labels, datasets }} options={options} aria-label={heading} />
-                <div hidden className="chart-tip" aria-hidden="true" ref={tooltipBox} />
+                <div hidden className="chart-tip" aria-hidden="true" ref={tooltipBox}>
+                    <strong ref={tooltipScore} />
+                    <img ref={tooltipImage} alt="" style={{ display: 'none' }} />
+                    <div ref={tooltipCaption} />
+                </div>
             </div>
         </section>
     )

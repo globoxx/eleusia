@@ -23,9 +23,16 @@ npm run server
 
 Ouvrir [Eleusia sur le port 5000](http://localhost:5000/). Créer une salle, puis l’ouvrir dans un autre onglet avec un deuxième pseudo pour jouer en local. Les élèves sur d’autres postes utilisent l’adresse du serveur de la classe.
 
-Reconstruire le client avant le premier lancement et après une modification du protocole partagé. Le serveur Express sert le client de `build/`. Le lanceur `server.js` charge `server.ts` avec `ts-node`. Conserver les sources du serveur, les dépendances, `tsconfig.json` et le catalogue de `public/images/` avec le client compilé.
+Reconstruire le client avant le premier lancement et après toute modification du client, du protocole partagé ou des collections. Le serveur Express sert le client de `build/`. Le lanceur `server.js` charge `server.ts` avec `ts-node`. Conserver les sources du serveur, les dépendances, `tsconfig.json` et le catalogue de `public/images/` avec le client compilé.
 
-Les parties sont en mémoire. Redémarrer le serveur les interrompt.
+Les parties sont en mémoire. Redémarrer le serveur les interrompt. Déployer le serveur et le client compilé ensemble entre deux séances, puis recharger les anciens onglets. Le protocole de partie transmet désormais une correction par tour après un état initial complet.
+
+## Ressources et performances
+
+- La compilation utilise Sharp, installé avec les dépendances de développement, pour générer dans `build/thumbnails/` les aperçus utiles à la préparation des salles. La taille maximale est de 224 pixels sur le plus grand côté. Les petits fichiers et ceux dont la réduction ne fait pas gagner de place sont servis directement. Conserver les noms et les chemins des originaux dans les collections.
+- L’image à classer, l’historique, le survol et le joueur IA utilisent toujours les fichiers de `public/images/`. Seul le maître demande le catalogue en ouvrant le formulaire de création.
+- Express compresse les fichiers texte si le navigateur le permet. Les ressources versionnées de `build/static/` sont mises en cache pendant un an, les images et leurs aperçus pendant une heure. Après le remplacement d’une image sous le même nom, le navigateur peut conserver sa copie pendant cette durée.
+- Le navigateur du maître charge TensorFlow.js quand l’IA est activée. Le modèle MobileNet distant nécessite un accès réseau. Les vecteurs calculés sont réutilisés uniquement pendant la partie. Le bilan télécharge le module du graphique seulement si des scores existent.
 
 ## Développer sur ordinateur
 
@@ -41,7 +48,7 @@ npm run build
 
 - `npm run typecheck` contrôle le serveur avec `tsconfig.server.json` en mode strict, puis le client avec `tsconfig.json`, sans produire de JavaScript.
 - `npm test` exécute les deux suites une fois. Pour les lancer séparément, utiliser `npm run test:server` pour les tests Node de `tests/*.test.cjs` et `npm run test:client` pour Jest et React Testing Library dans `src/`.
-- `npm run build` vérifie le serveur puis génère le client de production dans `build/`.
+- `npm run build` vérifie le serveur puis génère le client de production et les miniatures dans `build/`. Relancer `npm test` après compilation pour contrôler aussi les ressources générées.
 
 ## Comportement des parties
 

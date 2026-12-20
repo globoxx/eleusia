@@ -94,7 +94,7 @@
 }
 /* Keep the enlarged image in the opposite half of the history column.
    Pointer events always reach the original grid, including the next thumbnail. */
-.game-thumbs li[data-previewed="true"] {
+.game-thumbs:has(+ .history-preview) li:hover {
     outline: 2px solid var(--purple);
     outline-offset: 0;
     border-radius: 3px;

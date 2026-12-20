@@ -1,4 +1,4 @@
-import type { CreateRoom, RoomData, User } from '../src/protocol'
+import type { CreateRoom, GameUpdate, RoomData, User } from '../src/protocol'
 
 export const AI = 'Eleus-IA'
 
@@ -20,6 +20,7 @@ export class GameRoom {
   private readonly sizeLimit: number
   private deadline = 0
   private pausedAt = 0
+  private players: string[] = []
 
   constructor(options: CreateRoom, images: string[]) {
     const { pseudo, roundDuration, autoRun, hasAI } = options
@@ -40,6 +41,16 @@ export class GameRoom {
 
   get empty() {
     return !Object.keys(this.state.users).some(name => !this.state.hasAI || name !== AI)
+  }
+
+  update(): GameUpdate {
+    const { roundId, currentImage, timer, paused, hasAI, hasFinished, rule, history, users } = this.state
+    return {
+      roundId, currentImage, timer, paused, hasAI, hasFinished, rule,
+      completed: history.length,
+      label: history.at(-1)?.label ?? null,
+      scores: Object.fromEntries(Object.entries(users).map(([name, user]) => [name, user.lastScore]))
+    }
   }
 
   join(pseudo: string): string | undefined {
@@ -70,12 +81,14 @@ export class GameRoom {
       }
       if (state.paused) this.togglePause(now)
     }
+    this.players = this.players.filter(name => state.users[name])
     this.tick(now)
   }
 
   start(now: number) {
     if (this.state.hasStarted || this.state.hasFinished) return false
     this.state.hasStarted = true
+    this.players = Object.keys(this.state.users).filter(name => name !== this.state.creator)
     this.nextImage(now)
     return true
   }
@@ -153,13 +166,13 @@ export class GameRoom {
 
     // The host may still classify the image after the students' deadline.
     // An empty prepared game must not consume its entire deck on successive ticks.
-    const players = Object.keys(state.users).filter(pseudo => pseudo !== state.creator)
-    const allVoted = (players.length > 0 || !state.autoRun) && players.every(pseudo => this.votes.has(pseudo))
+    const expected = this.players.length + (state.autoRun ? 0 : 1)
+    const allVoted = expected > 0 && this.votes.size === expected
     if ((label !== 1 && label !== -1) || (state.timer > 0 && !allVoted)) {
       return previous !== state.timer ? 'timer' : undefined
     }
 
-    for (const pseudo of players) {
+    for (const pseudo of this.players) {
       const user = state.users[pseudo]
       const prediction = this.votes.get(pseudo) ?? 0
       const points = Math.round((1 - Math.abs(label - prediction)) * 100)

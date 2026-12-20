@@ -1,5 +1,5 @@
 import PhotoStrip from './PhotoStrip'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { CreateRoom, ImageSets } from '../protocol'
 import Header from './Header'
 import RoomSettings from './RoomSettings'
@@ -8,6 +8,7 @@ import './Home.css'
 
 type HomeProps = {
   allImages: ImageSets
+  onRequestImages?: () => void
   disabled: boolean
   onEnter: (room: string, pseudo: string, options?: CreateRoom) => void
 }
@@ -25,8 +26,13 @@ function HomeIcon({ name }: {name: keyof typeof icons}) {
   </svg>
 }
 
-export default function Home({ allImages, disabled, onEnter }: HomeProps) {
+export default function Home({ allImages, disabled, onEnter, onRequestImages }: HomeProps) {
   const [create, setCreate] = useState(false)
+  const [settingsMounted, setSettingsMounted] = useState(false)
+  useEffect(() => {
+    if (create && !disabled && !Object.keys(allImages).length) onRequestImages?.()
+  }, [allImages, create, disabled, onRequestImages])
+
   const [pseudo, setPseudo] = useState('')
   const [joinCode, setJoinCode] = useState('')
   const [createCode, setCreateCode] = useState('')
@@ -48,7 +54,7 @@ export default function Home({ allImages, disabled, onEnter }: HomeProps) {
         <section className="panel home-form" aria-label={create ? 'Créer une salle' : 'Rejoindre une salle'}>
           <div className="home-switch" role="group" aria-label="Mode de jeu">
             <button type="button" aria-pressed={!create} onClick={() => setCreate(false)}>Rejoindre</button>
-            <button type="button" aria-pressed={create} onClick={() => setCreate(true)}>Créer</button>
+            <button type="button" aria-pressed={create} onClick={() => { setSettingsMounted(true); setCreate(true) }}>Créer</button>
           </div>
           <div className="home-fields">
             <label>
@@ -66,8 +72,8 @@ export default function Home({ allImages, disabled, onEnter }: HomeProps) {
               </span>
             </label>
           </div>
-          <RoomSettings allImages={allImages} active={create} disabled={unavailable}
-            onCreate={settings => onEnter(roomId, name, { ...settings, roomId, pseudo: name })} />
+          {settingsMounted && <RoomSettings allImages={allImages} active={create} disabled={unavailable}
+            onCreate={settings => onEnter(roomId, name, { ...settings, roomId, pseudo: name })} />}
           {!create && <button type="button" className="btn primary join-button" disabled={unavailable}
               onClick={() => onEnter(roomId, name)}>
             Rejoindre la salle <HomeIcon name="arrow" />

@@ -1,6 +1,5 @@
-import React from 'react'
+import React, { lazy, Suspense, useState } from 'react'
 import Dialog from '@mui/material/Dialog'
-import ScoreChart from '../ScoreChart'
 import type { RoomData } from '../../protocol'
 import './Dialogs.css'
 
@@ -10,7 +9,15 @@ type EndOfGameProps = {
     onLeave: () => void
 }
 
+function loadScoreChart() {
+    return import('../ScoreChart').catch(() => ({
+        default: () => <p role="status">Le graphique n’a pas pu être chargé.</p>
+    }))
+}
+
 export default function EndOfGameModal({ roomData, pseudo, onLeave }: EndOfGameProps) {
+    // Scope the lazy loader to this result so a failed download can retry next game.
+    const [ScoreChart] = useState(() => lazy(loadScoreChart))
     const { users, creator, history, rule } = roomData
     const scores = Object.fromEntries(Object.entries(users)
         .filter(([name, user]) => name !== creator && user.allScores.length > 0)
@@ -39,7 +46,9 @@ export default function EndOfGameModal({ roomData, pseudo, onLeave }: EndOfGameP
                 <strong>{rule}</strong>
             </div>
             {Object.keys(scores).length > 0 && (
-                <ScoreChart scores={scores} pseudo={pseudo} isCreator={pseudo === creator} history={history} />
+                <Suspense fallback={<p className="chart-plot" role="status">Chargement du graphique…</p>}>
+                    <ScoreChart scores={scores} pseudo={pseudo} isCreator={pseudo === creator} history={history} />
+                </Suspense>
             )}
         </Dialog>
     )

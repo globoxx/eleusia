@@ -1,3 +1,4 @@
+import CollectionThumbnail from './CollectionThumbnail'
 import React, { useState } from 'react'
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded'
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
@@ -11,7 +12,7 @@ type TransferProps = {
   onChange: (images: string[]) => void
 }
 
-export default function TransferImage({ visible, images, accepted, onChange }: TransferProps) {
+function TransferImage({ visible, images, accepted, onChange }: TransferProps) {
   const [selected, setSelected] = useState(new Set<string>())
   if (!visible || !images.length) return null
 
@@ -50,7 +51,7 @@ export default function TransferImage({ visible, images, accepted, onChange }: T
             <label key={image}>
               <input type="checkbox" checked={selected.has(image)} aria-label={image}
                 onChange={e => select([image], e.target.checked)} />
-              <img src={image} alt="" loading="lazy" />
+              <CollectionThumbnail image={image} />
             </label>
           )) : <p>Déplacez au moins une image ici.</p>}
         </div>
@@ -80,3 +81,5 @@ export default function TransferImage({ visible, images, accepted, onChange }: T
     </div>
   )
 }
+
+export default React.memo(TransferImage)

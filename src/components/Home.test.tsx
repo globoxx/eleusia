@@ -54,3 +54,25 @@ test('la préparation exige deux catégories et ne mélange pas les collections'
   expect(submit).toBeDisabled()
   expect(screen.queryByLabelText('coeur.png')).not.toBeInTheDocument()
 })
+
+test('les deux vues de préparation utilisent les miniatures et la partie conserve le fichier d’origine', () => {
+  const enter = jest.fn()
+  const source = 'images/objects/objet.png'
+  render(
+    <Home allImages={{ objects: [source, 'images/objects/autre.png'] }} disabled={false} onEnter={enter} />
+  )
+  fireEvent.click(screen.getByText('Créer'))
+  fill('Pseudo', 'Alice')
+  fill('Code de la salle', '704')
+  fill('Durée du tour', '10')
+  fill('Collection d’images', 'objects')
+  fill('Règle d’acceptation', 'Objet rouge')
+  fireEvent.click(screen.getByLabelText(/Préparer les catégories/))
+  const paths = screen.getAllByAltText('').map(element => element.getAttribute('src'))
+  expect(paths.filter(url => url === '/thumbnails/objects/objet.png')).toHaveLength(2)
+  expect(paths).not.toContain(source)
+  fireEvent.click(screen.getByLabelText(source))
+  fireEvent.click(screen.getByRole('button', { name: /vers les images acceptées/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Préparer la salle' }))
+  expect(enter).toHaveBeenCalledWith('704', 'Alice', expect.objectContaining({ acceptedImages: [source] }))
+})

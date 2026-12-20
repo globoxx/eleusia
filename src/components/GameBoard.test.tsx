@@ -5,7 +5,7 @@ import MyModel from './AIModel'
 import GameBoard from './GameBoard'
 
 jest.mock('./AIModel', () => ({
-    initialize: async () => ({}),
+    initialize: jest.fn(),
     dispose: jest.fn(),
     trainModel: jest.fn(),
     predictImage: jest.fn(),
@@ -82,38 +82,30 @@ test('Le bilan sans score permet de revenir à l’accueil sans recharger la pag
 })
 
 test('L’IA utilise la dernière correction, écarte une prédiction tardive et ne réentraîne pas au décompte', async () => {
-    const imageLoader = jest.spyOn(window, 'Image').mockImplementation(() => {
-        const image = document.createElement('img')
-        queueMicrotask(() => image.dispatchEvent(new Event('load')))
-        return image
-    })
-    try {
-        let finishPrediction!: (value: Float32Array) => void
-        jest.mocked(MyModel.predictImage).mockResolvedValue(new Float32Array([0.2, 0.8])).mockImplementationOnce(() => new Promise(resolve => {
-            finishPrediction = resolve
-        }))
-        const second: RoomData = {
-            ...room, hasAI: true, roundId: 2, currentImage: 'second.png',
-            history: [{ image: 'first.png', label: 1 }]
-        }
-        const { emit, update, unmount } = setup('Prof', second)
-        await waitFor(() => expect(MyModel.predictImage).toHaveBeenCalledTimes(1))
-        const third: RoomData = {
-            ...second, roundId: 3, currentImage: 'third.png',
-            history: [...second.history, { image: 'second.png', label: -1 }]
-        }
-        update(third)
-        finishPrediction(new Float32Array([0.9, 0.1]))
-        await waitFor(() => expect(emit).toHaveBeenCalledWith('vote', 'A', 3, 0.6, true, expect.any(Function)))
-        update({ ...third, timer: 7 })
-        expect(MyModel.trainModel).toHaveBeenLastCalledWith(expect.any(Array), [1, 0])
-        expect(MyModel.trainModel).toHaveBeenCalledTimes(2)
-        expect(emit).toHaveBeenCalledTimes(1)
-        unmount()
-        expect(MyModel.dispose).toHaveBeenCalledTimes(1)
-    } finally {
-        imageLoader.mockRestore()
+    let finishPrediction!: (value: Float32Array) => void
+    jest.mocked(MyModel.predictImage).mockResolvedValue(new Float32Array([0.2, 0.8])).mockImplementationOnce(() => new Promise(resolve => {
+        finishPrediction = resolve
+    }))
+    const second: RoomData = {
+        ...room, hasAI: true, roundId: 2, currentImage: 'second.png',
+        history: [{ image: 'first.png', label: 1 }]
     }
+    const { emit, update, unmount } = setup('Prof', second)
+    await waitFor(() => expect(MyModel.predictImage).toHaveBeenCalledTimes(1))
+    const third: RoomData = {
+        ...second, roundId: 3, currentImage: 'third.png',
+        history: [...second.history, { image: 'second.png', label: -1 }]
+    }
+    update(third)
+    finishPrediction(new Float32Array([0.9, 0.1]))
+    await waitFor(() => expect(emit).toHaveBeenCalledWith('vote', 'A', 3, 0.6, true, expect.any(Function)))
+    update({ ...third, timer: 7 })
+    expect(MyModel.trainModel).toHaveBeenLastCalledWith(['first.png', 'second.png'], [1, 0])
+    expect(MyModel.predictImage).toHaveBeenLastCalledWith('third.png')
+    expect(MyModel.trainModel).toHaveBeenCalledTimes(2)
+    expect(emit).toHaveBeenCalledTimes(1)
+    unmount()
+    expect(MyModel.dispose).toHaveBeenCalledTimes(1)
 })
 
 test('L’attente réserve le démarrage au maître et garde les commandes accessibles en classe', () => {
@@ -133,4 +125,14 @@ test('L’attente réserve le démarrage au maître et garde les commandes acces
     expect(screen.getByRole('button', { name: 'Révéler la règle' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
     expect(host.emit).toHaveBeenCalledWith('pause', 'A')
+})
+
+test('Le modèle reste inactif chez les élèves et dans les salles sans IA', async () => {
+    const student = setup('Alex', { ...room, hasAI: true })
+    const teacher = setup('Prof')
+    await Promise.resolve()
+    expect(MyModel.initialize).not.toHaveBeenCalled()
+    student.unmount()
+    teacher.unmount()
+    expect(MyModel.dispose).not.toHaveBeenCalled()
 })
