@@ -57,7 +57,7 @@ test('La pause bloque les choix, puis un vote verrouille la réponse uniquement 
     expect(screen.getByRole('slider')).toHaveValue('0')
     expect(screen.getByRole('button', { name: 'Confirmer' })).toBeEnabled()
     expect(screen.getByRole('status')).toHaveTextContent('acceptée · +50 points')
-    expect(screen.getByRole('img', { name: 'Image à classer' })).toHaveAttribute('src', 'next.png')
+    expect(screen.getByRole('img', { name: 'À classer' })).toHaveAttribute('src', 'next.png')
 })
 
 test('À zéro, seul le maître peut encore corriger', () => {
@@ -114,4 +114,23 @@ test('L’IA utilise la dernière correction, écarte une prédiction tardive et
     } finally {
         imageLoader.mockRestore()
     }
+})
+
+test('L’attente réserve le démarrage au maître et garde les commandes accessibles en classe', () => {
+    const users = Object.fromEntries(Array.from({ length: 25 }, (_, index) => [`Élève ${index + 1}`, room.users.Alex]))
+    const lobby = { ...room, users: { ...users, Prof: room.users.Prof }, hasStarted: false, currentImage: null }
+    const student = setup('Élève 1', lobby)
+    expect(screen.getByText('25 joueurs')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Démarrer/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+    student.unmount()
+
+    const host = setup('Prof', lobby)
+    fireEvent.click(screen.getByRole('button', { name: 'Démarrer la partie' }))
+    expect(host.emit).toHaveBeenCalledWith('startGame', 'A')
+    host.update({ ...room, users: lobby.users, autoRun: true })
+    expect(screen.queryByRole('button', { name: 'Refuser' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Révéler la règle' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    expect(host.emit).toHaveBeenCalledWith('pause', 'A')
 })

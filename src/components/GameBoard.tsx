@@ -1,9 +1,13 @@
+import PhotoStrip from './PhotoStrip'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Button, Grid, Paper, Slider, Stack, Typography } from '@mui/material'
-import { Image as MuiImage } from 'mui-image'
-import LogoutIcon from '@mui/icons-material/Logout'
-import PauseIcon from '@mui/icons-material/Pause'
-import PlayCircleFilledIcon from '@mui/icons-material/PlayCircleFilled'
+import Slider from '@mui/material/Slider'
+import CheckRounded from '@mui/icons-material/CheckRounded'
+import CloseRounded from '@mui/icons-material/CloseRounded'
+import PauseRounded from '@mui/icons-material/PauseRounded'
+import PlayArrowRounded from '@mui/icons-material/PlayArrowRounded'
+import VisibilityRounded from '@mui/icons-material/VisibilityRounded'
+import Header from './Header'
+import './GameBoard.css'
 import type { GameSocket, RoomData } from '../protocol'
 import ImagesContainer from './ImagesContainer'
 import UsersTable from './UsersTable'
@@ -99,54 +103,83 @@ type VoteProps = Pick<GameBoardProps, 'socket' | 'room'> & {
 // The round key resets both the slider and submission lock before rendering a new image.
 function RoundVote({ socket, room, roundId, isCreator, disabled }: VoteProps) {
     const [value, setValue] = useState(0)
-    const [submitted, setSubmitted] = useState(false)
-    const locked = disabled || submitted
+    const [submitted, setSubmitted] = useState<number | null>(null)
+    const locked = disabled || submitted !== null
 
     function submit(vote: number) {
         if (locked || !socket.connected) return
-        setSubmitted(true)
+        setSubmitted(vote)
         socket.emit('vote', room, roundId, vote, false, accepted => {
-            if (!accepted) setSubmitted(false)
+            if (!accepted) setSubmitted(null)
         })
     }
 
     if (isCreator) {
         return (
-            <>
-                <Grid item xs={6}>
-                    <Button variant="contained" onClick={() => submit(-1)} disabled={locked}>Refuser</Button>
-                </Grid>
-                <Grid item xs={6}>
-                    <Button variant="contained" onClick={() => submit(1)} disabled={locked}>Accepter</Button>
-                </Grid>
-            </>
+            <div className="game-decisions">
+                <button className="btn game-no" aria-pressed={submitted === -1} onClick={() => submit(-1)} disabled={locked}>
+                    <CloseRounded />Refuser
+                </button>
+                <button className="btn game-yes" aria-pressed={submitted === 1} onClick={() => submit(1)} disabled={locked}>
+                    <CheckRounded />Accepter
+                </button>
+            </div>
         )
     }
 
     return (
-        <>
-            <Grid item xs={12}>
-                <Slider
-                    sx={{ width: 0.8 }}
-                    aria-label="Prédiction"
-                    valueLabelDisplay="auto"
-                    disabled={locked}
-                    value={value}
-                    step={0.1}
-                    min={-1}
-                    max={1}
-                    marks={marks}
-                    onChange={(_, next) => { if (!locked && typeof next === 'number') setValue(next) }}
-                />
-            </Grid>
-            <Grid item xs={12}>
-                <Button variant="contained" onClick={() => submit(value)} disabled={locked}>Confirmer</Button>
-            </Grid>
-        </>
+        <div className="game-prediction">
+            <Slider
+                aria-label="Prédiction"
+                valueLabelDisplay="auto"
+                disabled={locked}
+                value={value}
+                step={0.1}
+                min={-1}
+                max={1}
+                marks={marks}
+                track={false}
+                onChange={(_, next) => { if (!locked && typeof next === 'number') setValue(next) }}
+            />
+            <button className="btn primary" onClick={() => submit(value)} disabled={locked}>
+                Confirmer
+            </button>
+        </div>
     )
 }
 
-const History = React.memo(ImagesContainer)
+function Lobby({ socket, room, pseudo, roomData }: Omit<GameBoardProps, 'callbackLeaveRoom'>) {
+    const { creator, users, autoRun, roundDuration } = roomData
+    const isCreator = creator === pseudo
+    return (
+        <main className="game-board game-lobby">
+            <section className="panel game-welcome">
+                <div className="game-instructions">
+                    <h2>{isCreator ? 'La salle est prête !' : 'En attendant le départ…'}</h2>
+                    <p>
+                        {isCreator
+                            ? 'Partagez le code de la salle avec les joueurs. Démarrez la partie une fois tout le monde connecté.'
+                            : 'Le maître du jeu va lancer la partie. Vous aurez ' + roundDuration + ' secondes pour classer chaque image.'}
+                    </p>
+                    {isCreator && (
+                        <p className="game-duration">
+                            {roundDuration} s par image · {autoRun ? 'Correction automatique' : 'Correction manuelle'}
+                        </p>
+                    )}
+                </div>
+                <PhotoStrip />
+            </section>
+            <aside className="game-side">
+                {isCreator && (
+                    <button className="btn primary" onClick={() => socket.emit('startGame', room)}>
+                        <PlayArrowRounded />Démarrer la partie
+                    </button>
+                )}
+                <UsersTable creator={creator} hasStarted={false} users={users} pseudo={pseudo} />
+            </aside>
+        </main>
+    )
+}
 
 function GameBoard({ socket, pseudo, room, roomData, callbackLeaveRoom }: GameBoardProps) {
     const { creator, users, history, roundId, currentImage, paused, timer, hasStarted, hasFinished, autoRun } = roomData
@@ -154,90 +187,81 @@ function GameBoard({ socket, pseudo, room, roomData, callbackLeaveRoom }: GameBo
     const waiting = hasStarted && !hasFinished && timer === 0
     const last = history[history.length - 1]
     const player = users[pseudo]
-    const accepted = useMemo(() => history.filter(turn => turn.label === 1).map(turn => turn.image), [history])
-    const refused = useMemo(() => history.filter(turn => turn.label === -1).map(turn => turn.image), [history])
+    const accepted = useMemo(() => history.filter(turn => turn.label === 1).map(turn => turn.image).reverse(), [history])
+    const refused = useMemo(() => history.filter(turn => turn.label === -1).map(turn => turn.image).reverse(), [history])
 
     useAIPlayer(socket, room, isCreator && roomData.hasAI && !hasFinished, roomData)
 
+    const header = <Header room={room} onLeave={callbackLeaveRoom} />
+    if (!hasStarted) {
+        return (
+            <>
+                {header}
+                <Lobby socket={socket} room={room} pseudo={pseudo} roomData={roomData} />
+            </>
+        )
+    }
+
     return (
         <>
-            <Grid container justifyContent="space-evenly" alignContent="flex-start" spacing={2}>
-                <Grid item textAlign="center" xs={12}>
-                    <Button variant="outlined" color="error" endIcon={<LogoutIcon />} onClick={callbackLeaveRoom} style={{ position: 'absolute', left: 20 }}>
-                        Quitter la partie
-                    </Button>
-                    <Typography variant="h3">Room {room}</Typography>
-                </Grid>
-                <Grid container item textAlign="center" alignItems="center" direction="column" xs={8} spacing={2}>
-                    <Grid container item justifyContent="space-evenly" alignItems="center" spacing={2}>
-                        <Grid item xs={6}>
-                            <Typography variant="h6">Images refusées par le maître</Typography>
-                            <Paper sx={{ height: 200 }} elevation={3}>
-                                <History images={refused} category="Refusé" />
-                            </Paper>
-                        </Grid>
-                        <Grid item xs={6}>
-                            <Typography variant="h6">Images acceptées par le maître</Typography>
-                            <Paper sx={{ height: 200 }} elevation={3}>
-                                <History images={accepted} category="Accepté" />
-                            </Paper>
-                        </Grid>
-                    </Grid>
-                    <Grid container item alignItems="center" justifyContent="center">
-                        <Box sx={{ height: 200, maxWidth: '100%' }}>
-                            {currentImage && <MuiImage key={roundId} src={currentImage} alt="Image à classer" fit="contain" duration={0} height={200} />}
-                        </Box>
-                    </Grid>
-                    <Grid container item justifyContent="center" alignItems="center">
-                        {isCreator && autoRun && (
-                            <Typography variant="h5">{hasStarted ? 'Les labels sont déjà prêts !' : "Vous n'avez plus qu'à démarrer la partie quand vous êtes prêt !"}</Typography>
-                        )}
-                        {!isCreator && !hasStarted && <Typography variant="h5">Le maître du jeu n'a pas encore démarré la partie !</Typography>}
-                        {hasStarted && !hasFinished && !(isCreator && autoRun) && (
-                            <RoundVote
-                                key={roundId}
-                                socket={socket}
-                                room={room}
-                                roundId={roundId}
-                                isCreator={isCreator}
-                                disabled={paused || !currentImage || (waiting && !isCreator)}
-                            />
-                        )}
-                    </Grid>
-                </Grid>
-                <Grid item alignSelf="flex-start" xs={4}>
-                    <Stack alignItems="center" spacing={2}>
-                        <Timer roundDuration={roomData.roundDuration} remainingTime={timer} />
+            {header}
+            <main className="game-board">
+                <div className="game-history-column" style={{
+                    gridTemplateRows: [refused, accepted].map(images =>
+                        `minmax(20%, ${Math.max(6, images.length)}fr)`
+                    ).join(' ')
+                }}>
+                    <ImagesContainer images={refused} accepted={false} />
+                    <ImagesContainer images={accepted} accepted />
+                </div>
+                <section className="panel game-round" aria-label="Image et prédiction">
+                    <div className="game-round-meta">
+                        <Timer remainingTime={timer} />
                         {(paused || waiting) && (
-                            <Typography role="status" variant="h6">
+                            <div className="game-status" role="status">
                                 {paused ? 'Partie en pause' : isCreator ? 'En attente de votre décision' : 'En attente du maître du jeu'}
-                            </Typography>
+                            </div>
                         )}
-                        {!isCreator && (
-                            <Box textAlign="center">
-                                <Typography variant="h6">Score : {player?.totalScore ?? 0}</Typography>
-                                {last && player?.lastScore != null && (
-                                    <PointsFeedback key={history.length} points={player.lastScore} accepted={last.label === 1} />
-                                )}
-                            </Box>
-                        )}
-                        {isCreator && !hasStarted && (
-                            <Button variant="contained" onClick={() => socket.emit('startGame', room)}>Démarrer la partie</Button>
-                        )}
-                        {isCreator && hasStarted && !hasFinished && (
-                            <Stack direction="row" spacing={2}>
-                                <Button startIcon={paused ? <PlayCircleFilledIcon /> : <PauseIcon />} variant="outlined" onClick={() => socket.emit('pause', room)}>
-                                    {paused ? 'Reprendre' : 'Pause'}
-                                </Button>
-                                <Button variant="contained" color="error" onClick={() => socket.emit('endGame', room)}>Révéler la règle</Button>
-                            </Stack>
-                        )}
-                        <Box sx={{ border: 1, maxWidth: '100%' }}>
-                            <UsersTable creator={creator} hasStarted={hasStarted} users={users} pseudo={pseudo} />
-                        </Box>
-                    </Stack>
-                </Grid>
-            </Grid>
+                    </div>
+                    <div className="game-image">
+                        {currentImage && <img key={roundId} src={currentImage} alt="À classer" />}
+                    </div>
+                    {isCreator && autoRun ? (
+                        <p className="game-automatic">Les images sont classées automatiquement.</p>
+                    ) : !hasFinished && (
+                        <RoundVote
+                            key={roundId}
+                            socket={socket}
+                            room={room}
+                            roundId={roundId}
+                            isCreator={isCreator}
+                            disabled={paused || !currentImage || (waiting && !isCreator)}
+                        />
+                    )}
+                </section>
+                <aside className="game-side">
+                    {isCreator ? !hasFinished && (
+                        <div className="game-controls">
+                            <button className="btn" onClick={() => socket.emit('pause', room)}>
+                                {paused ? <><PlayArrowRounded />Reprendre</> : <><PauseRounded />Pause</>}
+                            </button>
+                            <button className="btn primary" onClick={() => socket.emit('endGame', room)}>
+                                <VisibilityRounded />Révéler la règle
+                            </button>
+                        </div>
+                    ) : (
+                        <section className="panel game-result">
+                            {last && player?.lastScore != null && (
+                                <PointsFeedback key={history.length} points={player.lastScore} accepted={last.label === 1} />
+                            )}
+                            <div className="game-score">
+                                Mon score <strong>{player?.totalScore ?? 0} pts</strong>
+                            </div>
+                        </section>
+                    )}
+                    <UsersTable creator={creator} hasStarted users={users} pseudo={pseudo} />
+                </aside>
+            </main>
             {hasFinished && <EndOfGameModal roomData={roomData} pseudo={pseudo} onLeave={callbackLeaveRoom} />}
         </>
     )

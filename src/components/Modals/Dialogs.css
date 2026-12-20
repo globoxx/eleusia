@@ -1,0 +1,231 @@
+.game-dialog .MuiBackdrop-root {
+    background: rgba(24, 23, 33, .34);
+    backdrop-filter: blur(2px);
+}
+
+.game-dialog .game-dialog-body {
+    --space: clamp(14px, 2.3vh, 22px);
+    width: 860px;
+    max-height: calc(100dvh - 48px);
+    margin: 20px;
+    padding: clamp(20px, 3.5vh, 34px) clamp(24px, 3vw, 36px);
+    gap: var(--space);
+    border: var(--stroke);
+    border-radius: 15px;
+    box-shadow: 0 8px 30px rgb(24 23 33 / 9%);
+    color: var(--ink);
+    font: inherit;
+    font-size: clamp(15px, 2.2vh, 17px);
+    line-height: 1.4;
+    overscroll-behavior: contain;
+}
+
+.game-dialog-body > * {
+    flex-shrink: 0;
+}
+
+.game-dialog-body :is(h2, h3, p, ol) {
+    margin: 0;
+}
+
+.dialog-heading,
+.chart-heading {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.dialog-heading h2 {
+    flex: 1;
+    font-size: clamp(30px, 4.6vh, 40px);
+    letter-spacing: -.04em;
+    line-height: 1.1;
+    font-weight: 700;
+}
+
+.game-dialog-body h3 {
+    font-size: 1.2em;
+    letter-spacing: -.02em;
+    font-weight: 620;
+    line-height: 1.2;
+    margin-bottom: 3px;
+}
+
+.rules-icon {
+    display: flex;
+    font-size: 23px;
+    color: var(--purple);
+}
+
+.rules-dialog .rules-close {
+    width: 39px;
+    height: 39px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 8px;
+}
+
+#rules-goal {
+    font-size: 1.12em;
+    font-weight: 520;
+    margin-top: -4px;
+}
+
+.rules-steps {
+    display: grid;
+    gap: calc(var(--space) * .8);
+    list-style: none;
+    counter-reset: instruction;
+    padding: 0;
+}
+
+.rules-steps li {
+    position: relative;
+    padding-left: 50px;
+    counter-increment: instruction;
+}
+
+.rules-steps li::before {
+    content: counter(instruction);
+    position: absolute;
+    left: 0;
+    top: 1px;
+    display: grid;
+    place-items: center;
+    width: 33px;
+    height: 33px;
+    color: var(--purple);
+    background: var(--lavender);
+    border-radius: 8px;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.rules-example {
+    background: var(--paper);
+    padding: 12px 16px;
+    border-radius: 9px;
+}
+
+.rules-example strong {
+    margin-right: 6px;
+    font-weight: 620;
+    color: var(--purple);
+}
+
+.rules-credits {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 14px;
+    border-top: 1px solid #d9d5e0;
+    padding-top: calc(var(--space) * .8);
+    font-size: 13px;
+    color: #514c62;
+}
+
+.rules-credits a {
+    color: var(--purple);
+    font-weight: 620;
+    text-underline-offset: 3px;
+}
+
+.game-dialog .results-dialog { width: 940px; }
+
+.results-dialog .results-home {
+    font-size: 16px;
+    padding: 10px 17px;
+    border-radius: 9px;
+}
+
+#end-rule {
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+    background: var(--lavender);
+    padding: 14px 18px;
+    border-radius: 9px;
+}
+
+#end-rule span { flex-shrink: 0; font-weight: 520; }
+
+#end-rule strong {
+    font-size: 1.35em;
+    line-height: 1.2;
+    letter-spacing: -.02em;
+    overflow-wrap: anywhere;
+}
+
+.chart-heading {
+    justify-content: space-between;
+    padding-top: 4px;
+}
+
+.chart-heading h3 { font-size: 1.42em; margin-bottom: 0; }
+
+.score-toggle {
+    display: inline-flex;
+    gap: 9px;
+    align-items: center;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 620;
+}
+
+.chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    max-height: 84px;
+    overflow: auto;
+    gap: 0 14px;
+    margin: 10px 0;
+}
+
+.chart-legend button {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 3px;
+    outline-offset: -2px;
+    background: transparent;
+    border: 0;
+    border-radius: 5px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 620;
+    color: inherit;
+    cursor: pointer;
+}
+
+.chart-legend button:hover { background: var(--paper); }
+.chart-legend button[aria-pressed="false"] { color: #716d7c; text-decoration: line-through; }
+.chart-legend button[aria-pressed="false"] svg { opacity: .45; }
+
+.chart-plot {
+    position: relative;
+    height: clamp(240px, 43vh, 420px);
+}
+
+.chart-tip {
+    position: absolute;
+    pointer-events: none;
+    padding: 9px 12px;
+    color: var(--ink);
+    background: white;
+    border: var(--stroke);
+    box-shadow: 0 3px 12px rgb(24 23 33 / 10%);
+    border-radius: 12px;
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.3;
+}
+
+.chart-tip img {
+    display: block;
+    width: 150px;
+    height: clamp(90px, 15vh, 140px);
+    object-fit: contain;
+    margin: 6px auto;
+}

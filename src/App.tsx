@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { io } from 'socket.io-client'
-import { Alert, Box, Snackbar } from '@mui/material'
+import { Alert, Snackbar } from '@mui/material'
 import GameBoard from './components/GameBoard'
 import Home from './components/Home'
 import type { Admission, CreateRoom, GameSocket, ImageSets, RoomData } from './protocol'
@@ -92,16 +92,16 @@ function App() {
   }
 
   return (
-    <Box padding={2}>
+    <>
       {session
         ? <GameBoard socket={socket} pseudo={session.pseudo} room={session.room}
             roomData={session.data} callbackLeaveRoom={leave} />
         : <Home allImages={images} disabled={!connected || pending} onEnter={enter} />
       }
       <Snackbar open={!!message} autoHideDuration={6000} onClose={() => setMessage('')}>
-        <Alert onClose={() => setMessage('')} severity="error">{message}</Alert>
+        <Alert className="app-alert" closeText="Fermer" onClose={() => setMessage('')} severity="error">{message}</Alert>
       </Snackbar>
-    </Box>
+    </>
   )
 }
 

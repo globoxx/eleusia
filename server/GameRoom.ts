@@ -44,10 +44,10 @@ export class GameRoom {
 
   join(pseudo: string): string | undefined {
     const { hasStarted, hasFinished, users } = this.state
-    if (hasStarted || hasFinished) return 'Cette room a déjà commencé ou est terminée.'
+    if (hasStarted || hasFinished) return 'Cette salle a déjà commencé ou est terminée.'
     if (!validName(pseudo)) return 'Choisissez un pseudo de 1 à 15 caractères.'
-    if (users[pseudo]) return 'Ce pseudo existe déjà dans cette room.'
-    if (Object.keys(users).length - 1 >= this.sizeLimit) return 'Cette room est déjà pleine.'
+    if (users[pseudo]) return 'Ce pseudo existe déjà dans cette salle.'
+    if (Object.keys(users).length - 1 >= this.sizeLimit) return 'Cette salle est déjà pleine.'
     users[pseudo] = newUser()
   }
 

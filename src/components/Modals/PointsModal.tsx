@@ -1,5 +1,4 @@
 import React from 'react'
-import { Typography } from '@mui/material'
 
 type PointsFeedbackProps = {
     points: number
@@ -8,8 +7,8 @@ type PointsFeedbackProps = {
 
 export default function PointsFeedback({ points, accepted }: PointsFeedbackProps) {
     return (
-        <Typography role="status" color={points > 0 ? 'success.main' : points < 0 ? 'error.main' : 'text.primary'}>
-            Image précédente {accepted ? 'acceptée' : 'refusée'} · {points > 0 ? '+' : ''}{points} {Math.abs(points) > 1 ? 'points' : 'point'}
-        </Typography>
+        <div className="game-feedback" role="status" data-result={Math.sign(points)}>
+            Image {accepted ? 'acceptée' : 'refusée'} · {points > 0 ? '+' : ''}{points} {Math.abs(points) > 1 ? 'points' : 'point'}
+        </div>
     )
 }

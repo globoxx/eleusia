@@ -1,238 +1,131 @@
-import React, { useState } from 'react'
-import {CategoryScale, Chart, Chart as ChartJS, Legend, LineElement, LinearScale, PointElement, Title, Tooltip} from 'chart.js'
-import type { ChartOptions, TooltipModel } from 'chart.js'
+import React, { useRef, useState } from 'react'
+import { CategoryScale, Chart, LineElement, LinearScale, PointElement, Tooltip } from 'chart.js'
+import type { ChartOptions } from 'chart.js'
 import { Line } from 'react-chartjs-2'
-import { FormControlLabel, Switch } from '@mui/material'
+import type { RoomData } from '../protocol'
 
-ChartJS.register(
-    CategoryScale,
-    LinearScale,
-    PointElement,
-    LineElement,
-    Title,
-    Tooltip,
-    Legend
-)
+Chart.register(CategoryScale, LinearScale, LineElement, PointElement, Tooltip)
 
-function cumulativeSum(numbers: number[]) {
-    let cumulativeSum = 0
-    const cumulativeSums = [0]
-  
-    for (let i = 0; i < numbers.length; i++) {
-      cumulativeSum += numbers[i]
-      cumulativeSums.push(cumulativeSum)
-    }
-  
-    return cumulativeSums
+const colors = ['#5b40b2', '#197c61', '#c24b3e', '#2175cd', '#c47b00', '#bc3e93', '#008492', '#754233']
+const patterns = [[], [7, 4], [2, 3], [8, 3, 2, 3]]
+const font = { family: '"DM Sans", sans-serif', size: 13, weight: '550' }
+const ticks = { color: '#514c62', font, precision: 0 }
+const title = { display: true, color: '#201b2e', font: { ...font, weight: '700' } }
+
+function cumulativeSum(points: number[]) {
+    const totals = [0]
+    for (const score of points) totals.push(totals[totals.length - 1] + score)
+    return totals
 }
 
-function generateRange(a: number, b: number) {
-    const range: number[] = []
-    for (let i = a; i <= b; i++) {
-      range.push(i)
-    }
-    return range
+type ScoreChartProps = {
+    scores: Record<string, number[]>
+    pseudo: string
+    isCreator: boolean
+    history: RoomData['history']
 }
 
-const COLORS = [
-  'rgba(255, 99, 132, 0.5)',
-  'rgba(54, 162, 235, 0.5)',
-  'rgba(255, 206, 86, 0.5)',
-  'rgba(75, 192, 192, 0.5)',
-  'rgba(153, 102, 255, 0.5)',
-  'rgba(255, 159, 64, 0.5)',
-  'rgba(255, 99, 132, 0.5)',
-  'rgba(54, 162, 235, 0.5)',
-]
-
-
-export default function ScoreChart({scores, pseudo, isCreator, allImages, allLabels}: {scores: {[pseudo: string]: number[]}, pseudo: string, isCreator: boolean, allImages: string[], allLabels: string[]}){
+export default function ScoreChart({ scores, pseudo, isCreator, history }: ScoreChartProps) {
     const [cumulative, setCumulative] = useState(false)
-    const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        setCumulative(event.target.checked)
-    }
+    const [visible, setVisible] = useState(() => new Set(isCreator ? Object.keys(scores) : [pseudo]))
+    const tooltipBox = useRef<HTMLDivElement>(null)
+    const heading = cumulative ? 'Évolution du score total' : 'Points par prédiction'
+    const labels = history.map((_, i) => i + 1)
+    if (cumulative) labels.unshift(0)
 
-    const nb_predictions = Object.values(scores)[0].length
-    const labels = cumulative ? generateRange(0, nb_predictions) : generateRange(1, nb_predictions)
+    const datasets = Object.entries(scores).map(([name, points], index) => {
+        const color = colors[index % colors.length]
+        return {
+            label: name,
+            data: cumulative ? cumulativeSum(points) : points,
+            borderColor: color,
+            backgroundColor: color,
+            borderDash: patterns[Math.floor(index / colors.length) % patterns.length],
+            borderWidth: 2.5,
+            pointRadius: labels.length > 30 ? 0 : 4,
+            pointHoverRadius: 6,
+            hidden: !visible.has(name)
+        }
+    })
 
-    const data = {
-        labels: labels,
-        datasets: Object.keys(scores).map((player, index) => ({
-            label: player,
-            data: cumulative ? cumulativeSum(scores[player]) : scores[player],
-            backgroundColor: COLORS[index % COLORS.length],
-            borderColor: COLORS[index % COLORS.length].replace('0.5', '1'),
-            hidden: !isCreator && player !== pseudo,
-        })),
-    }
-
-    // Options de la chart
     const options: ChartOptions<'line'> = {
         responsive: true,
-        plugins: {
-            legend: {
-              position: 'top' as const,
-            },
-            title: {
-              display: true,
-              text: cumulative ? 'Evolution du score total' : 'Evolution de la qualité des prédictions',
-            },
-            tooltip: {
-              enabled: false,
-              external: (context) => externalTooltipHandler(context, allImages, allLabels, cumulative),
-            },
-        },
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'nearest', intersect: false },
         scales: {
-            x: {
-              title: {
-                display: true,
-                text: 'Prédiction',
-              },
-            },
+            x: { title: { ...title, text: 'Prédiction' }, ticks: { ...ticks, maxTicksLimit: 16 }, grid: { display: false } },
             y: {
-              title: {
-                display: true,
-                text: 'Score',
-              },
+                title: { ...title, text: 'Points' },
+                ticks: { ...ticks, maxTicksLimit: 7 },
+                grid: { color: context => context.tick.value === 0 ? '#888195' : '#eae7ef' },
+                beginAtZero: true,
+                suggestedMin: cumulative ? undefined : -100,
+                suggestedMax: cumulative ? undefined : 100
             }
         },
+        plugins: {
+            legend: { display: false },
+            tooltip: {
+                enabled: false,
+                external: ({ chart, tooltip }) => {
+                    const box = tooltipBox.current
+                    if (!box) return
+                    const point = tooltip.dataPoints?.[0]
+                    box.hidden = !tooltip.opacity || !point
+                    if (box.hidden) return
+
+                    // The cumulative series starts at zero, before the first image.
+                    const turn = history[point.dataIndex - Number(cumulative)]
+                    const text = document.createElement('strong')
+                    text.textContent = `${point.dataset.label} · ${point.formattedValue} pts`
+                    box.replaceChildren(text)
+                    if (turn) {
+                        const image = document.createElement('img')
+                        image.src = turn.image
+                        image.alt = ''
+                        box.append(image, `Image ${point.label} ${turn.label === 1 ? 'acceptée' : 'refusée'}`)
+                    }
+                    // Keep the image next to the point and fully inside the graph.
+                    const left = tooltip.caretX > chart.width / 2 ? tooltip.caretX - box.offsetWidth - 12 : tooltip.caretX + 12
+                    box.style.left = `${left}px`
+                    box.style.top = `${Math.max(0, Math.min(tooltip.caretY - box.offsetHeight / 2, chart.height - box.offsetHeight))}px`
+                }
+            }
+        }
+    }
+
+    function togglePlayer(name: string) {
+        const next = new Set(visible)
+        if (next.has(name)) next.delete(name)
+        else next.add(name)
+        setVisible(next)
     }
 
     return (
-        <>
-            <FormControlLabel control={<Switch checked={cumulative} onChange={handleChange} />} label="Afficher score total" />
-            <Line data={data} options={options} />
-        </>
+        <section className="results-chart" aria-labelledby="chart-title">
+            <div className="chart-heading">
+                <h3 id="chart-title">{heading}</h3>
+                <label className="score-toggle">
+                    <input type="checkbox" checked={cumulative} onChange={event => setCumulative(event.target.checked)} />
+                    Afficher le score total
+                </label>
+            </div>
+            <div className="chart-legend" role="group" aria-label="Joueurs visibles">
+                {datasets.map(({ label, borderColor, borderDash, hidden }) => (
+                    <button type="button" key={label} onClick={() => togglePlayer(label)} aria-pressed={!hidden}>
+                        <svg aria-hidden="true" viewBox="0 0 30 6" width="30" height="6">
+                            <path d="M0 3H30" stroke={borderColor} strokeDasharray={borderDash.join(' ')} strokeWidth="3" />
+                            <circle fill={borderColor} cx="15" cy="3" r="3" />
+                        </svg>
+                        {label}
+                    </button>
+                ))}
+            </div>
+            <div className="chart-plot">
+                <Line data={{ labels, datasets }} options={options} aria-label={heading} />
+                <div hidden className="chart-tip" aria-hidden="true" ref={tooltipBox} />
+            </div>
+        </section>
     )
-  }
-
-  const getImageForDataPoint = (images: string[], dataIndex: number) => {
-    if (0 <= dataIndex && dataIndex < images.length) {
-      return images[dataIndex]
-    }
-    return null
-  }
-  const getLabelForDataPoint = (labels: string[], dataIndex: number) => {
-    if (0 <= dataIndex && dataIndex < labels.length) {
-      return labels[dataIndex]
-    }
-    return null
-  }
-
-  const getOrCreateTooltip = (chart: Chart) => {
-    const parent = chart.canvas.parentElement
-    if (!parent) return
-    let tooltipEl = parent.querySelector<HTMLDivElement>('[data-score-tooltip]');
-  
-    if (!tooltipEl) {
-      tooltipEl = document.createElement('div');
-      tooltipEl.dataset.scoreTooltip = 'true';
-      tooltipEl.style.background = 'rgba(0, 0, 0, 0.7)';
-      tooltipEl.style.borderRadius = '3px';
-      tooltipEl.style.color = 'white';
-      tooltipEl.style.opacity = '1';
-      tooltipEl.style.pointerEvents = 'none';
-      tooltipEl.style.position = 'absolute';
-      tooltipEl.style.transform = 'translate(-50%, 0)';
-      tooltipEl.style.transition = 'all .1s ease';
-  
-      const table = document.createElement('table');
-      table.style.margin = '0px';
-  
-      tooltipEl.appendChild(table);
-      parent.appendChild(tooltipEl);
-    }
-  
-    return tooltipEl;
-  };
-  
-  const externalTooltipHandler = (context: { chart: Chart, tooltip: TooltipModel<'line'> }, images: string[], labels: string[], cumulative: boolean) => {
-    // Tooltip Element
-    const {chart, tooltip} = context;
-    const tooltipEl = getOrCreateTooltip(chart);
-  
-    if (!tooltipEl) return
-    if (tooltip.opacity === 0 || !tooltip.dataPoints?.length) {
-      tooltipEl.style.opacity = '0';
-      return;
-    }
-  
-    // Set Text
-    if (tooltip.body) {
-      const titleLines = tooltip.title || [];
-      const bodyLines = tooltip.body.map(b => b.lines);
-
-      // Get the first data point under the tooltip
-      const firstPoint = tooltip.dataPoints[0];
-      let dataIndex = firstPoint.dataIndex;
-      if (cumulative) {
-        dataIndex -= 1
-      }
-
-      // Use datasetIndex and dataIndex to get the appropriate image
-      const imageSrc = getImageForDataPoint(images, dataIndex);
-      const label = getLabelForDataPoint(labels, dataIndex)
-  
-      const tableHead = document.createElement('thead');
-  
-      titleLines.forEach(title => {
-        const tr = document.createElement('tr');
-        tr.style.borderWidth = '0';
-  
-        const th = document.createElement('th');
-        th.style.borderWidth = '0';
-        const text = document.createTextNode(title);
-  
-        th.appendChild(text);
-        tr.appendChild(th);
-        tableHead.appendChild(tr);
-      });
-  
-      const tableBody = document.createElement('tbody');
-      bodyLines.forEach((body, i) => {
-        // Add image only for one point even when multiple points are under the cursor (logic to be improved in the future here)
-        if (i === 0) {
-          const img = document.createElement('img');
-          img.style.height = '200px';
-          img.style.marginRight = '10px';
-          img.style.backgroundColor = 'white';
-
-          const textAboveImage = document.createTextNode('Label: ' + label);
-    
-          const tr = document.createElement('tr');
-          tr.style.backgroundColor = 'inherit';
-          tr.style.borderWidth = '0';
-    
-          const td = document.createElement('td');
-          td.style.borderWidth = '0';
-          td.style.textAlign = 'center';
-    
-          const text = document.createTextNode(body.join(' '));
-    
-          if (imageSrc && label) {
-            img.src = imageSrc
-            td.appendChild(textAboveImage)
-            td.appendChild(document.createElement("br"))
-            td.appendChild(img)
-            td.appendChild(document.createElement("br"))
-          }
-          td.appendChild(text);
-          tr.appendChild(td);
-          tableBody.appendChild(tr);
-        }
-      });
-  
-      const tableRoot = tooltipEl.querySelector('table');
-  
-      tableRoot?.replaceChildren(tableHead, tableBody)
-    }
-
-    const {offsetLeft: positionX, offsetTop: positionY} = chart.canvas;
-  
-    // Display, position, and set styles for font
-    tooltipEl.style.opacity = '1';
-    tooltipEl.style.left = positionX + tooltip.caretX + 'px';
-    tooltipEl.style.top = positionY +tooltip.caretY + 'px';
-    tooltipEl.style.font = '12px Arial, sans-serif';
-    tooltipEl.style.padding = '6px';
-  };
+}

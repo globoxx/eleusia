@@ -1,85 +1,57 @@
-import { Modal, Backdrop, Fade, Box, Typography, Grid } from "@mui/material"
-import React from "react"
+import React from 'react'
+import Dialog from '@mui/material/Dialog'
+import { BookIcon } from '../Header'
+import './Dialogs.css'
 
-const style = {
-    position: 'absolute' as 'absolute',
-    top: '50%',
-    left: '50%',
-    transform: 'translate(-50%, -50%)',
-    width: 800,
-    maxWdith: '90vw',
-    maxHeight: '90vh',
-    overflow: 'auto',
-    bgcolor: 'background.paper',
-    border: '2px solid #000',
-    boxShadow: 24,
-    p: 4,
-}
+type RulesProps = { open: boolean, handleClose: () => void }
 
-function RulesModal({open, handleClose}: {open: boolean, handleClose: any}) {
+export default function RulesModal({ open, handleClose }: RulesProps) {
     return (
-        <Modal
+        <Dialog
+            className="game-dialog"
             open={open}
             onClose={handleClose}
-            aria-labelledby="modal-modal-title"
-            aria-describedby="modal-modal-description"
-            closeAfterTransition
-            slots={{ backdrop: Backdrop }}
-            slotProps={{
-            backdrop: {
-                timeout: 500,
-            },
-            }}
+            maxWidth={false}
+            PaperProps={{ className: 'panel game-dialog-body rules-dialog' }}
+            aria-labelledby="rules-title"
+            aria-describedby="rules-goal"
         >
-            <Fade in={open}>
-                <Box sx={style}>
-                <Grid container justifyContent="center" spacing={5}>
-                    <Grid item xs={12}>
-                        <Typography variant="h3" align="center">Eleus-IA: Dans la peau d'une IA</Typography>
-                    </Grid>
-                    <Grid item xs={12}>
-                        <Typography variant="h4" paragraph>But du jeu:</Typography>
-                        <Typography variant="body1" paragraph component="ol">
-                            En rejoignant une room, vous rejoindrez d'autres joueurs dont l'objectif est d'apprendre à catégoriser des images qui vous seront présentées successivement.
-                            La catégorie de chaque image est fixée selon une règle secrète décidée par le créateur de la room qui fait office de superviseur.<br />
-                            Votre objectif est de deviner la catégorie de chaque image et de voter pour la catégorie que vous pensez être la bonne. A chaque vote, vous gagnerez ou perdrez des points en fonction de la justesse de votre prédiction.
-                            Le but du jeu est d'obtenir le plus de points possible.
-                        </Typography>
-                        <Typography variant="h4" paragraph>Objectif pédagogique:</Typography>
-                        <Typography variant="body1" paragraph component="ol">
-                            Le jeu a pour objectif de faire découvrir aux joueurs le fonctionnement de l'apprentissage supervisé.
-                            Chaque joueur joue le rôle d'une IA qui doit apprendre à catégoriser des images selon une règle secrète.
-                            L'amélioration des prédictions passe donc uniquement par l'observation de la justesse des prédictions précédentes.<br />
-                            De plus, il est possible de faire jouer une réelle IA et de comparer ses résultats à ceux des élèves.<br />
-                            Le jeu permet d'aborder de multiples notions fondamentales de l'IA: 
-                            <ul>
-                                <li>
-                                    Importance de la qualité et de la quantité des données
-                                </li>
-                                <li>
-                                    Biais dans les données
-                                </li>
-                                <li>
-                                    Rôle de l'erreur durant l'apprentissage
-                                </li>
-                                <li>
-                                    Opacité du raisonnement de l'IA
-                                </li>
-                            </ul>
-                        </Typography>
-                        <Typography variant="caption">
-                            Développé dans le cadre du mémoire HEP pour le secondaire II de Vincent Gürtler<br />
-                            Tous les datasets du jeu proviennent soit de <a href="https://www.kaggle.com/">Kaggle</a> soit de ma propre création.
-                            Code source: <a href="https://github.com/globoxx/eleusia">par ici !</a><br />
-                            Une question ? Contactez-moi à l'adresse: vincent.gurtler@eduvaud.ch<br />
-                            Vous pouvez aussi me proposer de nouveaux datasets à ajouter au jeu !
-                        </Typography>
-                    </Grid>
-                    </Grid>
-                </Box>
-            </Fade>
-        </Modal>
+            <div className="dialog-heading">
+                <span className="rules-icon" aria-hidden="true"><BookIcon /></span>
+                <h2 id="rules-title">Règles du jeu</h2>
+                <button className="btn rules-close" type="button" aria-label="Fermer les règles" onClick={handleClose}>
+                    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+                        <path d="M5 5l14 14M19 5 5 19" />
+                    </svg>
+                </button>
+            </div>
+            <p id="rules-goal">Découvrez la règle secrète qui permet au maître du jeu de classer les images.</p>
+            <ol className="rules-steps">
+                <li>
+                    <h3>Observez l’image</h3>
+                    <p>Comparez-la aux images déjà classées. Que partagent les images acceptées ?</p>
+                </li>
+                <li>
+                    <h3>Faites votre prédiction</h3>
+                    <p>Déplacez le curseur vers « Refuser » ou « Accepter ». Plus vous l’éloignez du centre, plus vous pouvez gagner ou perdre de points. Confirmez avant la fin du décompte.</p>
+                </li>
+                <li>
+                    <h3>Apprenez de la correction</h3>
+                    <p>Après chaque tour, vérifiez la réponse du maître et ajustez votre hypothèse. À la fin, la règle est révélée. Le meilleur score l’emporte !</p>
+                </li>
+            </ol>
+            <p className="rules-example">
+                <strong>Exemple</strong> À mi-chemin vers « Accepter », vous gagnez <b>50 points</b> si l’image est acceptée et en perdez <b>50</b> si elle est refusée. Au centre ou sans réponse, vous marquez <b>0 point</b>.
+            </p>
+            <section className="rules-learning">
+                <h3>Et le lien avec l’IA ?</h3>
+                <p>Vous apprenez à partir d’exemples corrigés. C’est l’apprentissage supervisé. Comme pour une IA, le nombre et la diversité des exemples influencent vos prédictions. Si une IA joue aussi, comparez vos résultats et cherchez ses biais.</p>
+            </section>
+            <footer className="rules-credits">
+                <span>Mémoire HEP de Vincent Gürtler · Images de l’auteur et de <a href="https://www.kaggle.com/">Kaggle</a></span>
+                <a href="https://github.com/globoxx/eleusia">Code source</a>
+                <a href="mailto:vincent.gurtler@eduvaud.ch">vincent.gurtler@eduvaud.ch</a>
+            </footer>
+        </Dialog>
     )
 }
-
-export default RulesModal

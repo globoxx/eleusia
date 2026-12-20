@@ -88,9 +88,9 @@ export function createGameServer({ images = readImages(), now = () => performanc
 
     socket.on('createRoom', (options, ack) => {
       if (typeof ack !== 'function') return
-      if (seat) return ack({ ok: false, error: 'Vous êtes déjà dans une room.' })
+      if (seat) return ack({ ok: false, error: 'Vous êtes déjà dans une salle.' })
       const id = clean(options?.roomId)
-      if (rooms.has(id)) return ack({ ok: false, error: 'Ce numéro de room existe déjà.' })
+      if (rooms.has(id)) return ack({ ok: false, error: 'Ce code de salle est déjà utilisé.' })
       const config = { ...options, roomId: id, pseudo: clean(options?.pseudo), rule: clean(options?.rule) }
       const deck = images[config.imageSet]
       if (!validOptions(config, deck)) return ack({ ok: false, error: 'Paramètres de partie invalides.' })
@@ -101,10 +101,10 @@ export function createGameServer({ images = readImages(), now = () => performanc
 
     socket.on('joinRoom', (roomId, name, ack) => {
       if (typeof ack !== 'function') return
-      if (seat) return ack({ ok: false, error: 'Vous êtes déjà dans une room.' })
+      if (seat) return ack({ ok: false, error: 'Vous êtes déjà dans une salle.' })
       const id = clean(roomId)
       const room = rooms.get(id)
-      if (!room) return ack({ ok: false, error: "Cette room n'existe pas." })
+      if (!room) return ack({ ok: false, error: "Cette salle n'existe pas." })
       const pseudo = clean(name)
       const error = room.join(pseudo)
       if (error) return ack({ ok: false, error })
