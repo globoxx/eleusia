@@ -1,70 +1,50 @@
-# Getting Started with Create React App
+# Eleusia
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Eleusia est un jeu pédagogique d’apprentissage supervisé pour ordinateur. Le maître du jeu choisit une règle de classification binaire. Les élèves rejoignent sa salle et déduisent la règle à partir des corrections successives.
 
-## Available Scripts
+## Installation
 
-In the project directory, you can run:
+La configuration de référence utilise Node.js 24.18.0 et npm 11.16.0. Avec `nvm`, lancer `nvm install` à la racine pour utiliser la version indiquée dans `.nvmrc`.
 
-### `npm start`
+Dans une copie de travail propre, installer les dépendances verrouillées.
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+```sh
+npm ci
+```
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+Le dépôt contient encore des fichiers suivis dans `node_modules/` et `build/`. Une installation ou une compilation peut donc produire beaucoup de différences dans Git. Éviter de les inclure dans les modifications du code source.
 
-### `npm test`
+## Lancer une partie
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+```sh
+npm run build
+npm run server
+```
 
-### `npm run build`
+Ouvrir [Eleusia sur le port 5000](http://localhost:5000/). Créer une salle, puis l’ouvrir dans un autre onglet avec un deuxième pseudo pour jouer en local. Les élèves sur d’autres postes utilisent l’adresse du serveur de la classe.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Reconstruire le client avant le premier lancement et après une modification du protocole partagé. Le serveur Express sert le client de `build/`. Le lanceur `server.js` charge `server.ts` avec `ts-node`. Conserver les sources du serveur, les dépendances, `tsconfig.json` et le catalogue de `public/images/` avec le client compilé.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+Les parties sont en mémoire. Redémarrer le serveur les interrompt.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+## Développer sur ordinateur
 
-### `npm run eject`
+Démarrer `npm run server` dans un premier terminal puis `npm start` dans un second. Ouvrir [le client de développement sur le port 3000](http://localhost:3000/). Create React App recharge le client et transmet les requêtes Socket.IO au serveur sur le port 5000 via le proxy de `package.json`. Redémarrer le serveur après une modification de son code.
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+## Vérifications
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+```sh
+npm run typecheck
+npm test
+npm run build
+```
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+- `npm run typecheck` contrôle le serveur avec `tsconfig.server.json` en mode strict, puis le client avec `tsconfig.json`, sans produire de JavaScript.
+- `npm test` exécute les deux suites une fois. Pour les lancer séparément, utiliser `npm run test:server` pour les tests Node de `tests/*.test.cjs` et `npm run test:client` pour Jest et React Testing Library dans `src/`.
+- `npm run build` vérifie le serveur puis génère le client de production dans `build/`.
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+## Comportement des parties
 
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+- Le maître corrige les manches manuelles. À zéro, les élèves ne peuvent plus voter et le maître peut encore corriger. Une pause suspend les réponses et le décompte.
+- Si le maître quitte avant le lancement, la salle ferme. En cours de partie manuelle, son départ termine la partie. En mode préparé, le serveur conserve les catégories, reprend le décompte et continue avec les élèves restants. Le joueur IA, exécuté chez le maître, quitte avec lui.
+- Une déconnexion fait quitter la salle. Le code redevient disponible quand la dernière personne est partie. Les participants ne peuvent entrer qu’avant le premier tour. La limite de joueurs inclut l’IA et exclut le maître.

@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import {CategoryScale, Chart, Chart as ChartJS, Legend, LineElement, LinearScale, PointElement, Title, Tooltip} from 'chart.js'
+import type { ChartOptions, TooltipModel } from 'chart.js'
 import { Line } from 'react-chartjs-2'
 import { FormControlLabel, Switch } from '@mui/material'
 
@@ -46,25 +47,19 @@ const COLORS = [
 
 
 export default function ScoreChart({scores, pseudo, isCreator, allImages, allLabels}: {scores: {[pseudo: string]: number[]}, pseudo: string, isCreator: boolean, allImages: string[], allLabels: string[]}){
-    const [cummulative, setCummulative] = useState(false)
-    const [initialScores, setInitialScores] = useState(scores) // Copie les scores dans l'état lors du montage
-
-    useEffect(() => {
-        setInitialScores(scores) // Met à jour initialScores seulement lors du montage
-    }, []) // Passer un tableau vide comme dépendance rend l'effet exécutable seulement lors du montage
-
+    const [cumulative, setCumulative] = useState(false)
     const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        setCummulative(event.target.checked)
+        setCumulative(event.target.checked)
     }
 
-    const nb_predictions = Object.values(initialScores)[0].length
-    const labels = cummulative ? generateRange(0, nb_predictions) : generateRange(1, nb_predictions)
+    const nb_predictions = Object.values(scores)[0].length
+    const labels = cumulative ? generateRange(0, nb_predictions) : generateRange(1, nb_predictions)
 
     const data = {
         labels: labels,
-        datasets: Object.keys(initialScores).map((player, index) => ({
+        datasets: Object.keys(scores).map((player, index) => ({
             label: player,
-            data: cummulative ? cumulativeSum(Object.values(initialScores[player])) : Object.values(initialScores[player]),
+            data: cumulative ? cumulativeSum(scores[player]) : scores[player],
             backgroundColor: COLORS[index % COLORS.length],
             borderColor: COLORS[index % COLORS.length].replace('0.5', '1'),
             hidden: !isCreator && player !== pseudo,
@@ -72,7 +67,7 @@ export default function ScoreChart({scores, pseudo, isCreator, allImages, allLab
     }
 
     // Options de la chart
-    const options = {
+    const options: ChartOptions<'line'> = {
         responsive: true,
         plugins: {
             legend: {
@@ -80,11 +75,11 @@ export default function ScoreChart({scores, pseudo, isCreator, allImages, allLab
             },
             title: {
               display: true,
-              text: cummulative ? 'Evolution du score total' : 'Evolution de la qualité des prédictions',
+              text: cumulative ? 'Evolution du score total' : 'Evolution de la qualité des prédictions',
             },
             tooltip: {
               enabled: false,
-              external: (context) => externalTooltipHandler(context, allImages, allLabels, cummulative),
+              external: (context) => externalTooltipHandler(context, allImages, allLabels, cumulative),
             },
         },
         scales: {
@@ -105,7 +100,7 @@ export default function ScoreChart({scores, pseudo, isCreator, allImages, allLab
 
     return (
         <>
-            <FormControlLabel control={<Switch checked={cummulative} onChange={handleChange} inputProps={{ 'aria-label': 'controlled' }} />} label="Afficher score total" />
+            <FormControlLabel control={<Switch checked={cumulative} onChange={handleChange} />} label="Afficher score total" />
             <Line data={data} options={options} />
         </>
     )
@@ -124,11 +119,14 @@ export default function ScoreChart({scores, pseudo, isCreator, allImages, allLab
     return null
   }
 
-  const getOrCreateTooltip = (chart: Chart<'line'>): HTMLDivElement => {
-    let tooltipEl = chart.canvas.parentNode.querySelector('div');
+  const getOrCreateTooltip = (chart: Chart) => {
+    const parent = chart.canvas.parentElement
+    if (!parent) return
+    let tooltipEl = parent.querySelector<HTMLDivElement>('[data-score-tooltip]');
   
     if (!tooltipEl) {
       tooltipEl = document.createElement('div');
+      tooltipEl.dataset.scoreTooltip = 'true';
       tooltipEl.style.background = 'rgba(0, 0, 0, 0.7)';
       tooltipEl.style.borderRadius = '3px';
       tooltipEl.style.color = 'white';
@@ -142,19 +140,19 @@ export default function ScoreChart({scores, pseudo, isCreator, allImages, allLab
       table.style.margin = '0px';
   
       tooltipEl.appendChild(table);
-      chart.canvas.parentNode.appendChild(tooltipEl);
+      parent.appendChild(tooltipEl);
     }
   
     return tooltipEl;
   };
   
-  const externalTooltipHandler = (context, images: string[], labels: string[], cummulative: boolean) => {
+  const externalTooltipHandler = (context: { chart: Chart, tooltip: TooltipModel<'line'> }, images: string[], labels: string[], cumulative: boolean) => {
     // Tooltip Element
     const {chart, tooltip} = context;
     const tooltipEl = getOrCreateTooltip(chart);
   
-    // Hide if no tooltip
-    if (tooltip.opacity === 0) {
+    if (!tooltipEl) return
+    if (tooltip.opacity === 0 || !tooltip.dataPoints?.length) {
       tooltipEl.style.opacity = '0';
       return;
     }
@@ -167,7 +165,7 @@ export default function ScoreChart({scores, pseudo, isCreator, allImages, allLab
       // Get the first data point under the tooltip
       const firstPoint = tooltip.dataPoints[0];
       let dataIndex = firstPoint.dataIndex;
-      if (cummulative) {
+      if (cumulative) {
         dataIndex -= 1
       }
 
@@ -195,7 +193,6 @@ export default function ScoreChart({scores, pseudo, isCreator, allImages, allLab
         // Add image only for one point even when multiple points are under the cursor (logic to be improved in the future here)
         if (i === 0) {
           const img = document.createElement('img');
-          img.src = imageSrc
           img.style.height = '200px';
           img.style.marginRight = '10px';
           img.style.backgroundColor = 'white';
@@ -210,9 +207,10 @@ export default function ScoreChart({scores, pseudo, isCreator, allImages, allLab
           td.style.borderWidth = '0';
           td.style.textAlign = 'center';
     
-          const text = document.createTextNode(body);
+          const text = document.createTextNode(body.join(' '));
     
           if (imageSrc && label) {
+            img.src = imageSrc
             td.appendChild(textAboveImage)
             td.appendChild(document.createElement("br"))
             td.appendChild(img)
@@ -226,22 +224,15 @@ export default function ScoreChart({scores, pseudo, isCreator, allImages, allLab
   
       const tableRoot = tooltipEl.querySelector('table');
   
-      // Remove old children
-      while (tableRoot.firstChild) {
-        tableRoot.firstChild.remove();
-      }
-  
-      // Add new children
-      tableRoot.appendChild(tableHead);
-      tableRoot.appendChild(tableBody);
+      tableRoot?.replaceChildren(tableHead, tableBody)
     }
-  
+
     const {offsetLeft: positionX, offsetTop: positionY} = chart.canvas;
   
     // Display, position, and set styles for font
     tooltipEl.style.opacity = '1';
     tooltipEl.style.left = positionX + tooltip.caretX + 'px';
     tooltipEl.style.top = positionY +tooltip.caretY + 'px';
-    tooltipEl.style.font = tooltip.options.bodyFont.string;
-    tooltipEl.style.padding = tooltip.options.padding + 'px ' + tooltip.options.padding + 'px';
+    tooltipEl.style.font = '12px Arial, sans-serif';
+    tooltipEl.style.padding = '6px';
   };

@@ -1,18 +1,19 @@
-import React from 'react';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
-import Paper from '@mui/material/Paper';
-import { User, RoomData } from '../../server';
-import { TableFooter, Typography } from '@mui/material';
+import React from 'react'
+import {
+    Paper, Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, Typography
+} from '@mui/material'
+import type { RoomData } from '../protocol'
 
-function UsersTable({roomData, pseudo}: {roomData: RoomData, pseudo: string}) {
+type UsersTableProps = Pick<RoomData, 'users' | 'creator' | 'hasStarted'> & { pseudo: string }
+
+function UsersTable({ users, creator, hasStarted, pseudo }: UsersTableProps) {
+    const players = Object.entries(users)
+        .filter(([name]) => name !== creator)
+        .sort(([, a], [, b]) => b.totalScore - a.totalScore)
+
     return (
-        <TableContainer component={Paper}>
-            <Table aria-label="simple table">
+        <TableContainer component={Paper} sx={{ maxHeight: 'min(45vh, 400px)' }}>
+            <Table stickyHeader aria-label="Classement des joueurs">
                 <TableHead>
                     <TableRow>
                         <TableCell>Joueur</TableCell>
@@ -21,30 +22,26 @@ function UsersTable({roomData, pseudo}: {roomData: RoomData, pseudo: string}) {
                     </TableRow>
                 </TableHead>
                 <TableBody>
-                {Object.entries(roomData.users).sort(([, userA], [, userB]) => userB.totalScore - userA.totalScore).map(([linePseudo, user]: [string, User]) => (
-                    (linePseudo !== roomData.creator) && (
-                        <TableRow
-                            key={linePseudo}
-                            sx={{ '&:last-child td, &:last-child th': { border: 0 }, backgroundColor: pseudo === linePseudo ? '#e0e0e0' : undefined }}
-                        >
-                            <TableCell component="th" scope="row">{linePseudo}</TableCell>
+                    {players.map(([name, user]) => (
+                        <TableRow key={name} sx={{ backgroundColor: pseudo === name ? '#e0e0e0' : undefined }}>
+                            <TableCell component="th" scope="row">{name}</TableCell>
                             <TableCell align="center">{user.lastScore ?? '-'}</TableCell>
                             <TableCell align="center">{user.totalScore}</TableCell>
                         </TableRow>
-                    )
-                ))}
+                    ))}
                 </TableBody>
-                <TableFooter>
-                    {!roomData.hasStarted && (
-                        <TableCell align="center" colSpan={3}>
-                            <Typography variant="h6">{"Nombre de joueurs: " + (Object.keys(roomData.users).length - 1)}</Typography>
-                        </TableCell>
-                        )
-                    }
-                </TableFooter>
+                {!hasStarted && (
+                    <TableFooter>
+                        <TableRow>
+                            <TableCell align="center" colSpan={3} sx={{ position: 'sticky', bottom: 0, bgcolor: 'background.paper' }}>
+                                <Typography variant="h6">Nombre de joueurs : {players.length}</Typography>
+                            </TableCell>
+                        </TableRow>
+                    </TableFooter>
+                )}
             </Table>
         </TableContainer>
     )
 }
 
-export default UsersTable;
+export default React.memo(UsersTable)

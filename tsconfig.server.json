@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022"],
+    "module": "commonjs",
+    "types": ["node"],
+    "strict": true
+  },
+  "include": ["server.ts", "server/**/*.ts", "src/protocol.ts"]
+}

@@ -1,294 +1,175 @@
-import express = require('express')
-import cors = require('cors')
-import { createServer } from "http"
-import { Server, Socket } from "socket.io"
-import path = require('path')
-import * as fs from 'fs'
+import express from 'express'
+import cors from 'cors'
+import { createServer } from 'http'
+import { Server } from 'socket.io'
+import path from 'path'
+import { readdirSync } from 'fs'
+import type { Admit, ClientEvents, CreateRoom, ImageSets, ServerEvents } from './src/protocol'
+import { AI, GameRoom, validName } from './server/GameRoom'
 
-const app = express()
-const httpServer = createServer(app)
+const imagesFolder = path.join(__dirname, 'public', 'images')
 
-const io = new Server(httpServer)
-
-const port = 5000
-const build_path = path.join(__dirname, 'build')
-
-app.use(cors())
-app.use(express.static(build_path))
-app.use('/images', express.static(path.join(build_path, 'images')))
-
-app.get('/', function(_req, res) {
-  res.sendFile(path.join(build_path, 'index.html'))
-})
-
-export interface User {
-  socketId: string,
-  totalScore: number,
-  lastScore: number | null,
-  allScores: number[],
-  vote: number | null
+function readImages(): ImageSets {
+  const sets: ImageSets = {}
+  for (const folder of readdirSync(imagesFolder, { withFileTypes: true })) {
+    if (!folder.isDirectory()) continue
+    sets[folder.name] = readdirSync(path.join(imagesFolder, folder.name))
+      .filter(file => /\.(png|jpg)$/i.test(file))
+      .map(file => path.posix.join('images', folder.name, file))
+  }
+  return sets
 }
 
-export interface Users {
-  [pseudo: string]: User
+function clean(value: unknown) {
+  return typeof value === 'string' ? value.trim() : ''
 }
 
-export interface RoomData {
-  rule: string,
-  roundDuration: number,
-  creator: string,
-  autoRun: boolean,
-  hasAI: boolean,
-  paused: boolean,
-  refusedImages: string[],
-  acceptedImages: string[],
-  hasStarted: boolean,
-  hasFinished: boolean,
-  timer: number,
-  images: string[]
-  currentImage: string | null,
-  sizeLimit: number,
-  users: Users
+// Socket.IO already joins every client to a private channel named after its id.
+function channel(id: string) {
+  return `game:${id}`
 }
 
-export interface Data {
-  [roomId: string]: RoomData
+function validOptions(options: CreateRoom, images: string[]) {
+  const { roundDuration, sizeLimit, acceptedImages, hasAI, autoRun } = options
+  if (!options.roomId || !options.rule || !validName(options.pseudo)) return false
+  if (typeof hasAI !== 'boolean' || typeof autoRun !== 'boolean') return false
+  if (hasAI && options.pseudo === AI) return false
+  if (!Number.isSafeInteger(roundDuration) || roundDuration < 1) return false
+  if (!Number.isSafeInteger(sizeLimit) || sizeLimit < 1) return false
+  if (!Array.isArray(images) || !images.length || !Array.isArray(acceptedImages)) return false
+  if (!autoRun) return true
+  const accepted = new Set(acceptedImages)
+  return accepted.size > 0 && accepted.size < images.length && acceptedImages.every(image => images.includes(image))
 }
 
-const data: Data = {}
-
-const imagesFolder = path.join(build_path, 'images')
-const imageFolders = fs.readdirSync(imagesFolder)
-const allImages: {[folder: string]: string[]} = {}
-for (const imageFolder of imageFolders) {
-  allImages[imageFolder] = fs.readdirSync(path.join(imagesFolder, imageFolder)).filter((file: string) => file.endsWith('.png') || file.endsWith('.jpg')).map((file: string) => path.join('images', imageFolder, file))
+interface ServerOptions {
+  images?: ImageSets
+  now?: () => number
+  intervalMs?: number
 }
 
-io.on('connection', (socket: Socket) => {
-  //console.log(`User connected: ${socket.id}`)
+export function createGameServer({ images = readImages(), now = () => performance.now(), intervalMs = 100 }: ServerOptions = {}) {
+  const app = express()
+  app.use(cors())
+  app.use('/images', express.static(imagesFolder))
+  app.use(express.static(path.join(__dirname, 'build')))
+  const httpServer = createServer(app)
+  const io = new Server<ClientEvents, ServerEvents>(httpServer)
+  const rooms = new Map<string, GameRoom>()
 
-  socket.emit("updateRooms", Object.keys(Object.fromEntries(Object.entries(data).filter(([, roomData]) => !roomData.hasStarted))))
-  socket.emit("updateImages", allImages)
-
-  socket.on('createRoom', (pseudo: string, roomId: string, roundDuration: number, imageSet: string, rule: string, autoRun: boolean, hasAI: boolean, sizeLimit: number, left: string[], right: string[]) => {
-    if (roomId in data) {
-      console.log(`User ${socket.id} with pseudo ${pseudo} tried to create room ${roomId} but this room already exists !`)
-      socket.emit('roomAlreadyExists')
-      return
-    }
-    console.log(`User ${socket.id} with pseudo ${pseudo} created new room ${roomId} with autorun: ${autoRun}`)
-    const images = allImages[imageSet]
-    data[roomId] = {
-      rule: rule,
-      roundDuration: roundDuration,
-      creator: pseudo,
-      autoRun: autoRun,
-      hasAI: hasAI,
-      paused: false,
-      refusedImages: left,
-      acceptedImages: right,
-      hasStarted: false,
-      hasFinished: false,
-      timer: roundDuration,
-      images: images,
-      currentImage: null,
-      sizeLimit: sizeLimit,
-      users: {
-        [pseudo]: {
-          socketId: socket.id,
-          totalScore: 0,
-          lastScore: null,
-          allScores: [],
-          vote: null
-        },
-        ...(hasAI && {'Eleus-IA': {
-          socketId: '0',
-          totalScore: 0,
-          lastScore: null,
-          allScores: [],
-          vote: null
-        }})
-      }
-    }
-
-    socket.join(roomId)
-
-    io.in(roomId).emit('updateRoomData', data[roomId])
-
-    io.emit("updateRooms", Object.keys(Object.fromEntries(Object.entries(data).filter(([, roomData]) => !roomData.hasStarted))))
-    console.log(`List of rooms ${Object.keys(data).toString()}`)
-  })
-
-  socket.on('joinRoom', (roomId: string, pseudo: string) => {
-    if (roomId in data) {
-      if (pseudo in data[roomId].users) {
-        console.log(`User ${socket.id} with pseudo ${pseudo} tried to join room ${roomId} but this pseudo already exists !`)
-        socket.emit('pseudoAlreadyExists')
-        return
-      }
-      if (Object.keys(data[roomId].users).length - 1 >= data[roomId].sizeLimit) {
-        console.log(`User ${socket.id} with pseudo ${pseudo} tried to join room ${roomId} but this room is full !`)
-        socket.emit('roomFull')
-        return
-      }
-      console.log(`User ${socket.id} with pseudo ${pseudo} joined room ${roomId}`)
-      socket.join(roomId)
-      data[roomId].users[pseudo] = {
-        socketId: socket.id,
-        totalScore: 0,
-        lastScore: null,
-        allScores: [],
-        vote: null
-      }
-      io.in(roomId).emit('updateRoomData', data[roomId])
-    } else {
-      console.log(`ROOM WITH ID ${roomId} NOT FOUND`)
-    }
-  })
-
-  socket.on('startGame', (roomId: string) => {
-    console.log(`Game started in room ${roomId}`)
-    if (roomId in data) {
-        data[roomId].hasStarted = true
-        startNewRound(roomId)
-    } else {
-        console.log(`Game started in room ${roomId} but this room does not exist !`)
-    }
-  })
-
-  socket.on('vote', (roomId: string, pseudo: string, vote: number) => {
-    console.log(`In room ${roomId}, ${pseudo} voted ${vote}`)
-    if (pseudo in data[roomId].users) {
-      data[roomId].users[pseudo].vote = vote
-      io.in(roomId).emit('updateRoomData', data[roomId])
-    } else {
-      console.log(`ERROR, ${pseudo} NOT IN ROOM`)
-    }
-  })
-
-  socket.on('endGame', (roomId: string) => {
-    console.log(`The creator ended the game in room ${roomId}`)
-    data[roomId].hasFinished = true
-    io.in(roomId).emit('updateRoomData', data[roomId])
-  })
-
-  socket.on('leaveRoom', (roomId: string, pseudo: string) => {
-    console.log(`User ${pseudo} with socket id ${socket.id} left room ${roomId}`)
-    socket.leave(roomId)
-
-    // Remove the user associated to the socket from the data
-    for (const roomId of Object.keys(data)) {
-      for (const userPseudo of Object.keys(data[roomId].users)) {
-        if (userPseudo === pseudo) {
-          delete data[roomId].users[userPseudo]
-          io.in(roomId).emit('updateRoomData', data[roomId])
-          if (data[roomId].hasStarted && userPseudo === data[roomId].creator && !data[roomId].autoRun) {
-            // The creator left the room, game over
-            data[roomId].hasFinished = true
-          }
-        }
-      }
-    }
-
-    socket.emit("updateRooms", Object.keys(Object.fromEntries(Object.entries(data).filter(([, roomData]) => !roomData.hasStarted))))
-    io.in(roomId).emit('updateRoomData', data[roomId])
-  })
-
-  socket.on('pause', (roomId: string) => {
-    if (!data[roomId].paused) {
-      console.log(`The room ${roomId} is posed`)
-    } else {
-      console.log(`The room ${roomId} resumes`)
-    }
-    
-    data[roomId].paused = !data[roomId].paused
-    io.in(roomId).emit('updateRoomData', data[roomId])
-  })
-
-  socket.on('disconnect', () => {
-    console.log(`User disconnected: ${socket.id}`)
-
-    // Remove the user associated to the socket from the data
-    let roomIdOfUser
-    for (const roomId of Object.keys(data)) {
-      for (const userPseudo of Object.keys(data[roomId].users)) {
-        if (data[roomId].users[userPseudo].socketId === socket.id) {
-          roomIdOfUser = roomId
-          delete data[roomId].users[userPseudo]
-          io.in(roomId).emit('updateRoomData', data[roomId])
-          if (data[roomId].hasStarted && userPseudo === data[roomId].creator && !data[roomId].autoRun) {
-            // The creator left the room, game over
-            data[roomId].hasFinished = true
-          }
-        }
-      }
-    }
-
-    io.in(roomIdOfUser).emit('updateRoomData', data[roomIdOfUser])
-  })
-})
-
-function startNewRound(roomId: string) {
-  const room_images = data[roomId].images
-  
-  if (room_images.length > 0) {
-    console.log(`New round in room ${roomId}.`)
-    const random_image = room_images[Math.floor(Math.random() * room_images.length)]
-    data[roomId].currentImage = random_image
-
-    // Remove the image from the list
-    data[roomId].images = data[roomId].images.filter(img => img !== random_image)
-
-    // Emit the random image path to all clients in the room
-    io.in(roomId).emit('newRound', random_image)
-
-    // Reset votes and update users
-    for (const user_pseudo of Object.keys(data[roomId].users)) {
-      data[roomId].users[user_pseudo].vote = null
-    }
-
-    data[roomId].timer = data[roomId].roundDuration
-  } else {
-    console.log(`No more images in room ${roomId}.`)
-    data[roomId].hasFinished = true
+  function advance(id: string, room: GameRoom, time: number) {
+    const change = room.tick(time)
+    if (change === 'round') io.to(channel(id)).emit('updateRoomData', room.state)
+    if (change === 'timer') io.to(channel(id)).emit('timer', room.state.roundId, room.state.timer)
   }
 
-  io.in(roomId).emit('updateRoomData', data[roomId])
+  function tick() {
+    const time = now()
+    for (const [id, room] of rooms) advance(id, room, time)
+  }
+
+  if (intervalMs > 0) {
+    const interval = setInterval(tick, intervalMs).unref()
+    httpServer.once('close', () => clearInterval(interval))
+  }
+
+  io.on('connection', socket => {
+    socket.emit('updateImages', images)
+
+    // Bind each connection to one seat. Exit and disconnect share the same cleanup.
+    let seat: { id: string, pseudo: string, room: GameRoom } | undefined
+
+    function admit(id: string, pseudo: string, room: GameRoom, ack: Admit) {
+      seat = { id, pseudo, room }
+      socket.join(channel(id))
+      ack({ ok: true, room: room.state })
+      socket.to(channel(id)).emit('updateRoomData', room.state)
+    }
+
+    socket.on('createRoom', (options, ack) => {
+      if (typeof ack !== 'function') return
+      if (seat) return ack({ ok: false, error: 'Vous êtes déjà dans une room.' })
+      const id = clean(options?.roomId)
+      if (rooms.has(id)) return ack({ ok: false, error: 'Ce numéro de room existe déjà.' })
+      const config = { ...options, roomId: id, pseudo: clean(options?.pseudo), rule: clean(options?.rule) }
+      const deck = images[config.imageSet]
+      if (!validOptions(config, deck)) return ack({ ok: false, error: 'Paramètres de partie invalides.' })
+      const room = new GameRoom(config, deck)
+      rooms.set(id, room)
+      admit(id, config.pseudo, room, ack)
+    })
+
+    socket.on('joinRoom', (roomId, name, ack) => {
+      if (typeof ack !== 'function') return
+      if (seat) return ack({ ok: false, error: 'Vous êtes déjà dans une room.' })
+      const id = clean(roomId)
+      const room = rooms.get(id)
+      if (!room) return ack({ ok: false, error: "Cette room n'existe pas." })
+      const pseudo = clean(name)
+      const error = room.join(pseudo)
+      if (error) return ack({ ok: false, error })
+      admit(id, pseudo, room, ack)
+    })
+
+    function leave() {
+      if (!seat) return
+      const { id, room, pseudo } = seat
+      seat = undefined
+      socket.leave(channel(id))
+      const finished = room.state.hasFinished
+      room.leave(pseudo, now())
+      if (room.empty) {
+        rooms.delete(id)
+      } else if (!finished) {
+        // Keep the final scoreboard unchanged as participants return home.
+        io.to(channel(id)).emit('updateRoomData', room.state)
+      }
+    }
+
+    socket.on('leaveRoom', id => {
+      if (seat?.id === id) leave()
+    })
+    socket.on('disconnect', leave)
+
+    function hostedRoom(id: string) {
+      if (!seat || seat.id !== id || seat.pseudo !== seat.room.state.creator) return
+      return seat.room
+    }
+
+    socket.on('startGame', id => {
+      const room = hostedRoom(id)
+      if (room?.start(now())) io.to(channel(id)).emit('updateRoomData', room.state)
+    })
+
+    socket.on('pause', id => {
+      const room = hostedRoom(id)
+      if (room?.togglePause(now())) io.to(channel(id)).emit('updateRoomData', room.state)
+    })
+
+    socket.on('endGame', id => {
+      const room = hostedRoom(id)
+      if (!room?.state.hasStarted || room.state.hasFinished) return
+      room.finish()
+      io.to(channel(id)).emit('updateRoomData', room.state)
+    })
+
+    socket.on('vote', (id, roundId, value, ai, ack) => {
+      if (typeof ack !== 'function') return
+      if (!seat || seat.id !== id) return ack(false)
+      const time = now()
+      const { room, pseudo } = seat
+      ack(room.vote(pseudo, roundId, value, ai, time))
+      advance(id, room, time)
+    })
+  })
+
+  return { httpServer, io, tick }
 }
 
-setInterval(function(){
-  for (const roomId of Object.keys(data)) {
-    if (data[roomId].hasStarted && !data[roomId].hasFinished && !data[roomId].paused) {
-      data[roomId].timer--
-      if (Object.values(data[roomId].users).map(user => user.vote).every(vote => vote !== null)) {
-        data[roomId].timer = 0
-      }
-      if (data[roomId].timer <= 0) {
-        const creator = data[roomId].creator
-        const creatorVote = data[roomId].users[creator]?.vote
+export function startServer() {
+  const port = Number(process.env.PORT || 5000)
+  const { httpServer } = createGameServer()
+  httpServer.listen(port, () => console.log(`Listening on port ${port}`))
+}
 
-        if (creatorVote != null) {
-          const usersPoints: {[pseudo: string]: number} = {}
-          for (const userPseudo of Object.keys(data[roomId].users)) {
-            if (userPseudo !== creator) {
-              const userVote = data[roomId].users[userPseudo].vote ?? 0
-              const points = Math.round((1 - Math.abs(creatorVote - userVote)) * 100)
-              data[roomId].users[userPseudo].lastScore = points
-              data[roomId].users[userPseudo].allScores.push(points)
-              data[roomId].users[userPseudo].totalScore += points
-              usersPoints[userPseudo] = points
-            }
-          }
-          io.in(roomId).emit('endOfRound', usersPoints, creatorVote)
-          startNewRound(roomId)
-        } else {
-          //console.log('CREATOR VOTE IS NULL, WAIT ON HIM')
-          io.in(roomId).emit('waitCreator')
-        }
-      }
-      io.in(roomId).emit('timer', data[roomId].timer)
-    }
-  }
-}, 1000)
-
-httpServer.listen(port, () => console.log(`Listening on port ${port.toString()}`))
+if (require.main === module) startServer()

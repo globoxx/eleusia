@@ -1,8 +1,8 @@
-import { Modal, Box, Typography, Backdrop, Fade, Button } from "@mui/material"
+import { Modal, Box, Typography, Backdrop, Fade, Button } from '@mui/material'
 import { HomeOutlined } from '@mui/icons-material'
-import React from "react"
-import ScoreChart from "../ScoreChart"
-import { User } from "../../../server"
+import React from 'react'
+import ScoreChart from '../ScoreChart'
+import type { RoomData } from '../../protocol'
 
 const style = {
     position: 'absolute' as 'absolute',
@@ -10,7 +10,7 @@ const style = {
     left: '50%',
     transform: 'translate(-50%, -50%)',
     width: 800,
-    maxWdith: '90vw',
+    maxWidth: '90vw',
     maxHeight: '90vh',
     overflow: 'auto',
     bgcolor: 'background.paper',
@@ -19,36 +19,48 @@ const style = {
     p: 4,
 }
 
-function EndOfGameModal({rule, open, users, pseudo, creatorPseudo, images, labels}: {rule: string, open: boolean, users: {[pseudo: string]: User}, pseudo: string, creatorPseudo: string, images: string[], labels: string[]}) {
-    const scores: {[pseudo: string]: number[]} = Object.assign({}, ...Object.entries(users).filter(([pseudo,]) => pseudo !== creatorPseudo).map(([pseudo, user]) => ({[pseudo]: user.allScores})))
-    const scoresReadyToShow = open && Object.keys(scores).length > 0 && Object.values(scores).every(userScores => userScores.length > 0)
+type EndOfGameProps = {
+    roomData: RoomData
+    pseudo: string
+    onLeave: () => void
+}
+
+function EndOfGameModal({ roomData, pseudo, onLeave }: EndOfGameProps) {
+    const { users, creator, history, rule } = roomData
+    const scores = Object.fromEntries(Object.entries(users)
+        .filter(([name, user]) => name !== creator && user.allScores.length > 0)
+        .map(([name, user]) => [name, user.allScores]))
+
     return (
         <Modal
-            open={open}
-            aria-labelledby="modal-modal-title"
-            aria-describedby="modal-modal-description"
+            open
+            aria-labelledby="end-title"
+            aria-describedby="end-rule"
             closeAfterTransition
             slots={{ backdrop: Backdrop }}
-            slotProps={{
-            backdrop: {
-                timeout: 500,
-            },
-            }}
+            slotProps={{ backdrop: { timeout: 500 } }}
         >
-            <Fade in={open}>
+            <Fade in>
                 <Box sx={style}>
-                    <Button sx={{marginBottom: 5}} startIcon={<HomeOutlined />} variant="contained" color="success" onClick={() => window.location.reload()}>
+                    <Button sx={{ marginBottom: 5 }} startIcon={<HomeOutlined />} variant="contained" color="success" onClick={onLeave}>
                         Revenir à l'accueil
-                    </Button> 
-                    <Typography variant="h3" component="h2">
+                    </Button>
+                    <Typography variant="h3" component="h2" id="end-title">
                         La partie est terminée !
                     </Typography>
-                    <Typography marginTop={5} sx={{marginBottom: 2}}>
+                    <Typography marginTop={5} sx={{ marginBottom: 2 }} id="end-rule">
                         La règle était : <b>{rule}</b>
                     </Typography>
-
                     <div>
-                        {scoresReadyToShow && <ScoreChart scores={scores} pseudo={pseudo} isCreator={pseudo === creatorPseudo} allImages={images} allLabels={labels} />}
+                        {Object.keys(scores).length > 0 && (
+                            <ScoreChart
+                                scores={scores}
+                                pseudo={pseudo}
+                                isCreator={pseudo === creator}
+                                allImages={history.map(turn => turn.image)}
+                                allLabels={history.map(turn => turn.label === 1 ? 'Accepté' : 'Refusé')}
+                            />
+                        )}
                     </div>
                 </Box>
             </Fade>

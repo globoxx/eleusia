@@ -1,18 +1,22 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { TextField, Button, Grid, Accordion, AccordionSummary, AccordionDetails, MenuItem, Select, ImageList, ImageListItem, Box, Typography, Stack, IconButton, Tooltip, Switch, FormControlLabel, Checkbox } from '@mui/material'
-import { Socket } from 'socket.io-client'
+import type { CreateRoom, ImageSets } from '../protocol'
 import { ExpandMoreOutlined, FileDownloadOutlined } from '@mui/icons-material'
 import TransferImage from './TransferImage'
 import HelpTooltip from './HelpTooltip'
 import MenuBookIcon from '@mui/icons-material/MenuBook';
 import RulesModal from './Modals/RulesModal'
 
-function Home({ socket, callbackPseudoChange, callbackRoomChange, callbackJoinRoom }: { socket: Socket, callbackPseudoChange: (e: React.ChangeEvent<HTMLInputElement>) => void, callbackRoomChange: (e: React.ChangeEvent<HTMLInputElement>) => void, callbackJoinRoom: (room: string) => void }) {
-    const [rooms, setRooms] = useState<string[]>([])
+type HomeProps = {
+    allImages: ImageSets
+    disabled: boolean
+    onEnter: (room: string, pseudo: string, options?: CreateRoom) => void
+}
+
+function Home({ allImages, disabled, onEnter }: HomeProps) {
     const [pseudo, setPseudo] = useState('')
     const [room, setRoom] = useState('')
 
-    const [allImages, setAllImages] = useState<{ [folder: string]: string[] }>({})
     const [left, setLeft] = useState<string[]>([])
     const [right, setRight] = useState<string[]>([])
 
@@ -29,14 +33,12 @@ function Home({ socket, callbackPseudoChange, callbackRoomChange, callbackJoinRo
 
     const selectedImages = newRoomImageSet && allImages[newRoomImageSet] ? allImages[newRoomImageSet] : []
 
-    const handlePseudoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        callbackPseudoChange(e)
-        setPseudo(e.target.value)
-    }
-    const handleRoomChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        callbackRoomChange(e)
-        setRoom(e.target.value)
-    }
+    const sizeLimit = newRoomSizeLimitChecked ? Number(newRoomSizeLimit) : 1000
+    const invalidLimit = !Number.isSafeInteger(sizeLimit) || sizeLimit < 1
+    const canEnter = !disabled && !!pseudo.trim()
+    const canCreate = canEnter && !!newRoom.trim() && !!newRoomRule.trim() &&
+        !!newRoomRoundDuration && selectedImages.length > 0 && !invalidLimit &&
+        (!labelsSwitchChecked || (left.length > 0 && right.length > 0))
 
     const handleLabelsSwitchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         setLabelsSwitchChecked(event.target.checked)
@@ -51,66 +53,22 @@ function Home({ socket, callbackPseudoChange, callbackRoomChange, callbackJoinRo
         setRight(newRight)
     }, [])
 
-    const handleClickJoinRoom = () => {
-        if (pseudo && room) {
-            if (rooms.includes(room)) {
-                socket.emit('joinRoom', room, pseudo)
-                callbackJoinRoom(room)
-            } else {
-                alert('Cette room n\'existe pas ou a déjà commencé.')
-            }
-        } else {
-            alert('Choisissez un pseudo et un numéro de room à rejoindre.')
-        }
-    }
     const handleClickCreateRoom = () => {
-        const sizeLimit = newRoomSizeLimitChecked && newRoomSizeLimit.length > 0 ? parseInt(newRoomSizeLimit) : 1000
-        socket.emit('createRoom', pseudo, newRoom, parseInt(newRoomRoundDuration), newRoomImageSet, newRoomRule, labelsSwitchChecked, AISwitchChecked, sizeLimit, left, right)
-        callbackJoinRoom(newRoom)
+        const options: CreateRoom = {
+            pseudo: pseudo.trim(), roomId: newRoom.trim(), rule: newRoomRule.trim(),
+            roundDuration: Number(newRoomRoundDuration), imageSet: newRoomImageSet,
+            autoRun: labelsSwitchChecked, hasAI: AISwitchChecked, sizeLimit,
+            acceptedImages: labelsSwitchChecked ? right : []
+        }
+        onEnter(options.roomId, options.pseudo, options)
     }
 
-    const handleCheckboxChange = (event) => {
+    const handleCheckboxChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         setNewRoomSizeLimitChecked(event.target.checked);
         if (!event.target.checked) {
           setNewRoomSizeLimit(''); // Réinitialise l'input quand le checkbox est décoché
         }
       };
-
-    const downloadImages = (newRoomImageSet: string) => {
-        fetch('/images_to_download/' + newRoomImageSet + '.zip').then(response => {
-            response.blob().then(blob => {
-                // Creating new object of PDF file
-                const fileURL = window.URL.createObjectURL(blob)
-                // Setting various property values
-                let alink = document.createElement('a')
-                alink.href = fileURL
-                alink.download = 'images.zip'
-                alink.click()
-            })
-        })
-    }
-
-    useEffect(() => {
-        socket.on('updateRooms', (rooms: string[]) => {
-            setRooms(rooms)
-        })
-
-        socket.on('updateImages', (allImages: { [folder: string]: string[] }) => {
-            setAllImages(allImages)
-        })
-
-        socket.on('roomAlreadyExists', () => {
-            alert('Ce numéro de room existe déjà.')
-        })
-
-        socket.on('pseudoAlreadyExists', () => {
-            alert('Ce pseudo existe déjà dans cette room.')
-        })
-
-        socket.on('roomFull', () => {
-            alert('Cette room est déjà pleine.')
-        })
-    }, [socket])
 
     return (
         <>
@@ -123,7 +81,7 @@ function Home({ socket, callbackPseudoChange, callbackRoomChange, callbackJoinRo
                 <Typography variant="h5">Dans la peau d'une intelligence artificielle</Typography>
             </Grid>
             <Grid item textAlign="center" xs={12}>
-                <TextField required label="Pseudo" inputProps={{maxLength: 15}} value={pseudo} onChange={handlePseudoChange} variant="outlined" />
+                <TextField required label="Pseudo" inputProps={{maxLength: 15}} value={pseudo} onChange={e => setPseudo(e.target.value)} variant="outlined" />
             </Grid>
             <Grid item xs={6}>
                 <Accordion>
@@ -135,8 +93,8 @@ function Home({ socket, callbackPseudoChange, callbackRoomChange, callbackJoinRo
                     </AccordionSummary>
                     <AccordionDetails>
                         <Stack spacing={2}>
-                            <TextField label="Room code" value={room} onChange={handleRoomChange} variant="outlined" />
-                            <Button variant="contained" disabled={pseudo.length === 0 || pseudo.length > 15 || room.length === 0} onClick={handleClickJoinRoom}>Rejoindre la room !</Button>
+                            <TextField label="Room code" value={room} onChange={e => setRoom(e.target.value)} variant="outlined" />
+                            <Button variant="contained" disabled={!canEnter || !room.trim()} onClick={() => onEnter(room.trim(), pseudo.trim())}>Rejoindre la room !</Button>
                         </Stack>
                     </AccordionDetails>
                 </Accordion>
@@ -182,7 +140,12 @@ function Home({ socket, callbackPseudoChange, callbackRoomChange, callbackJoinRo
                                     <MenuItem value={'words'}>Mots</MenuItem>
                                 </Select>
                                 <Tooltip title="Télécharger">
-                                    <IconButton color="primary" onClick={() => downloadImages(newRoomImageSet)} disabled={newRoomImageSet.length === 0}><FileDownloadOutlined /></IconButton>
+                                    <span>
+                                        <IconButton color="primary" aria-label="Télécharger" disabled={!newRoomImageSet}
+                                            href={`/images_to_download/${newRoomImageSet}.zip`} download="images.zip">
+                                            <FileDownloadOutlined />
+                                        </IconButton>
+                                    </span>
                                 </Tooltip>
                             </Stack>
                             {newRoomImageSet &&
@@ -201,12 +164,12 @@ function Home({ socket, callbackPseudoChange, callbackRoomChange, callbackJoinRo
                                 </Box>
                             }
                             <Stack direction="row" alignItems="center">
-                                <FormControlLabel control={<Switch checked={labelsSwitchChecked} onChange={handleLabelsSwitchChange} inputProps={{ 'aria-label': 'controlled' }} />} label="Préparer les labels à l'avance" />
+                                <FormControlLabel control={<Switch checked={labelsSwitchChecked} onChange={handleLabelsSwitchChange} />} label="Préparer les labels à l'avance" />
                                 <HelpTooltip title="Cocher cette option permet de définir les labels à l'avance. Cela vous permet de ne pas avoir à catégoriser les images en cours de partie." />
                             </Stack>
-                            <TransferImage key={newRoomImageSet} visible={labelsSwitchChecked} imagesList={selectedImages} callback={callbackLabels} />
+                            <TransferImage key={newRoomImageSet + selectedImages.length} visible={labelsSwitchChecked} imagesList={selectedImages} callback={callbackLabels} />
                             <Stack direction="row" alignItems="center">
-                                <FormControlLabel control={<Switch checked={AISwitchChecked} onChange={handleAISwitchChange} inputProps={{ 'aria-label': 'controlled' }} />} label="Ajouter une IA comme joueur (beta)" />
+                                <FormControlLabel control={<Switch checked={AISwitchChecked} onChange={handleAISwitchChange} />} label="Ajouter une IA comme joueur (beta)" />
                                 <HelpTooltip title="Cocher cette option va ajouter une IA à la liste des joueurs. Elle va s'entraîner à chaque image et faire ses prédictions comme tout autre joueur. Le modèle est un MobileNet-V3-small pré-entrainé identique à celui de Teachable Machine de Google." />
                             </Stack>
                             <Stack direction="row" alignItems="center">
@@ -223,6 +186,9 @@ function Home({ socket, callbackPseudoChange, callbackRoomChange, callbackJoinRo
                                 {newRoomSizeLimitChecked && (
                                     <TextField
                                     label="Entrez un nombre"
+                                    inputProps={{min: 1, step: 1}}
+                                    error={invalidLimit && !!newRoomSizeLimit}
+                                    helperText={invalidLimit ? 'Nombre entier positif requis' : (AISwitchChecked ? 'IA comprise' : '')}
                                     type="number"
                                     value={newRoomSizeLimit}
                                     onChange={(e) => setNewRoomSizeLimit(e.target.value)}
@@ -232,7 +198,7 @@ function Home({ socket, callbackPseudoChange, callbackRoomChange, callbackJoinRo
                                 )}
                             </Stack>
                             <TextField required label="Règle d'acceptation" multiline value={newRoomRule} onChange={(e) => setNewRoomRule(e.target.value)} variant="outlined" fullWidth />
-                            <Button sx={{ marginTop: 2 }} variant="contained" disabled={pseudo.length === 0 || newRoom.length === 0 || newRoomImageSet.length === 0 || newRoomRoundDuration.length === 0 || newRoomRule.length === 0 || (labelsSwitchChecked && (left.length === 0 || right.length === 0))} onClick={handleClickCreateRoom}>{labelsSwitchChecked ? 'Préparer la room !' : 'Créer la room et superviser !'}</Button>
+                            <Button sx={{ marginTop: 2 }} variant="contained" disabled={!canCreate} onClick={handleClickCreateRoom}>{labelsSwitchChecked ? 'Préparer la room !' : 'Créer la room et superviser !'}</Button>
                         </Stack>
                     </AccordionDetails>
                 </Accordion>
