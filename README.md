@@ -2,56 +2,64 @@
 
 Eleusia est un jeu pédagogique d’apprentissage supervisé pour ordinateur. Le maître du jeu choisit une règle de classification binaire. Les élèves rejoignent sa salle et déduisent la règle à partir des corrections successives.
 
-## Installation
+## Première installation et lancement
 
-La configuration de référence utilise Node.js 24.18.0 et npm 11.16.0. Avec `nvm`, lancer `nvm install` à la racine pour utiliser la version indiquée dans `.nvmrc`.
-
-Dans une copie de travail propre, installer les dépendances verrouillées.
+La version de référence est Node.js 24.18.0 avec npm 11.16.0. Si vous utilisez nvm, exécutez `nvm install` à la racine pour installer la version de `.nvmrc`.
 
 ```sh
 npm ci
-```
-
-Le dépôt contient encore des fichiers suivis dans `node_modules/` et `build/`. Une installation ou une compilation peut donc produire beaucoup de différences dans Git. Éviter de les inclure dans les modifications du code source.
-
-## Lancer une partie
-
-```sh
 npm run build
 npm run server
 ```
 
-Ouvrir [Eleusia sur le port 5000](http://localhost:5000/). Créer une salle, puis l’ouvrir dans un autre onglet avec un deuxième pseudo pour jouer en local. Les élèves sur d’autres postes utilisent l’adresse du serveur de la classe.
+Ouvrez [Eleusia](http://localhost:5000/) et créez une salle. Un autre onglet avec un autre pseudo suffit pour jouer en local. Depuis un autre ordinateur, utilisez l’adresse du serveur de la classe. Le serveur écoute sur le port 5000 par défaut, configurable avec `PORT`.
 
-Reconstruire le client avant le premier lancement et après toute modification du client, du protocole partagé ou des collections. Le serveur Express sert le client de `build/`. Le lanceur `server.js` charge `server.ts` avec `ts-node`. Conserver les sources du serveur, les dépendances, `tsconfig.json` et le catalogue de `public/images/` avec le client compilé.
+Git conserve les sources, les collections pédagogiques et le verrou npm. `node_modules/` et `build/` sont générés localement et ignorés. Lors du passage depuis une ancienne version qui suivait ces dossiers, réinstallez les dépendances avec `npm ci` et reconstruisez le client avec `npm run build`.
 
-Les parties sont en mémoire. Redémarrer le serveur les interrompt. Déployer le serveur et le client compilé ensemble entre deux séances, puis recharger les anciens onglets. Le protocole de partie transmet désormais une correction par tour après un état initial complet.
+## Développement
 
-## Ressources et performances
+Après `npm ci`, démarrez `npm run server` dans un terminal, puis `npm start` dans un autre. Ouvrez [le client Vite](http://localhost:3000/). Ce mode fonctionne aussi sans compilation préalable. Vite recharge le client et transmet les requêtes Socket.IO et les demandes de miniatures au serveur local sur le port 5000. Redémarrez le serveur après une modification de son code.
 
-- La compilation utilise Sharp, installé avec les dépendances de développement, pour générer dans `build/thumbnails/` les aperçus utiles à la préparation des salles. La taille maximale est de 224 pixels sur le plus grand côté. Les petits fichiers et ceux dont la réduction ne fait pas gagner de place sont servis directement. Conserver les noms et les chemins des originaux dans les collections.
-- L’image à classer, l’historique, le survol et le joueur IA utilisent toujours les fichiers de `public/images/`. Seul le maître demande le catalogue en ouvrant le formulaire de création.
-- Express compresse les fichiers texte si le navigateur le permet. Les ressources versionnées de `build/static/` sont mises en cache pendant un an, les images et leurs aperçus pendant une heure. Après le remplacement d’une image sous le même nom, le navigateur peut conserver sa copie pendant cette durée.
-- Le navigateur du maître charge TensorFlow.js quand l’IA est activée. Le modèle MobileNet distant nécessite un accès réseau. Les vecteurs calculés sont réutilisés uniquement pendant la partie. Le bilan télécharge le module du graphique seulement si des scores existent.
-
-## Développer sur ordinateur
-
-Démarrer `npm run server` dans un premier terminal puis `npm start` dans un second. Ouvrir [le client de développement sur le port 3000](http://localhost:3000/). Create React App recharge le client et transmet les requêtes Socket.IO au serveur sur le port 5000 via le proxy de `package.json`. Redémarrer le serveur après une modification de son code.
+| Emplacement | Rôle |
+| --- | --- |
+| `src/App.tsx`, `src/useGameSession.ts` | Affichage et gestion de la connexion à la salle |
+| `src/components/` | Accueil, préparation, plateau, historiques et bilan |
+| `src/components/useAIPlayer.ts`, `src/components/AIModel.ts` | Coordination des tours de l’IA et modèle TensorFlow.js |
+| `src/protocol.ts` | Types d’événements et reconstruction des mises à jour de la partie |
+| `server.ts`, `server/GameRoom.ts`, `server/resources.ts` | Transport Socket.IO, règles du jeu et service HTTP |
+| `public/images/`, `public/images_to_download/` | Originaux et archives ZIP par collection |
+| `scripts/thumbnails.cjs` | Production des vignettes après la compilation Vite |
 
 ## Vérifications
 
 ```sh
-npm run typecheck
-npm test
-npm run build
+npm run verify
 ```
 
-- `npm run typecheck` contrôle le serveur avec `tsconfig.server.json` en mode strict, puis le client avec `tsconfig.json`, sans produire de JavaScript.
-- `npm test` exécute les deux suites une fois. Pour les lancer séparément, utiliser `npm run test:server` pour les tests Node de `tests/*.test.cjs` et `npm run test:client` pour Jest et React Testing Library dans `src/`.
-- `npm run build` vérifie le serveur puis génère le client de production et les miniatures dans `build/`. Relancer `npm test` après compilation pour contrôler aussi les ressources générées.
+Cette commande lance ESLint, les contrôles TypeScript stricts, la compilation, la génération des miniatures et les tests. Le workflow GitHub Actions dans `.github/workflows/verify.yml` reprend cette séquence sur une installation vierge. Il ne déploie rien.
+
+- `npm run lint` vérifie le code et les règles des hooks React.
+- `npm run typecheck` contrôle le client et le serveur sans générer de JavaScript.
+- `npm test` exécute les tests du serveur avec Node et ceux du client avec Vitest. Utilisez `npm run test:server` ou `npm run test:client` pour les lancer séparément. Les contrôles du manifeste Vite sont ignorés si le client n’a pas encore été construit.
+
+## Production
+
+Construisez le client avec les dépendances de développement installées. Reconstruisez-le après une modification du client, du protocole ou des collections. Vite génère `build/` et Sharp crée les miniatures utiles dans `build/thumbnails/`. Les vignettes sont limitées à 224 pixels sur leur plus grand côté. Le serveur utilise l’original si aucune miniature plus légère n’est disponible.
+
+Sur une machine qui reçoit le client **déjà compilé**, copiez `build/`, `public/`, `server/`, `server.js`, `server.ts`, `src/protocol.ts`, `tsconfig.json`, `package.json` et `package-lock.json`, en conservant cette arborescence. Une installation réduite suffit alors.
+
+```sh
+npm ci --omit=dev
+npm run server
+```
+
+Le lanceur JavaScript exécute le serveur TypeScript avec ts-node. Le navigateur du maître charge TensorFlow.js à l’activation de l’IA et a besoin d’un accès réseau pour télécharger MobileNet. Les exemples sont analysés une seule fois par partie. Le graphique est chargé au bilan si des scores existent.
+
+Les parties résident en mémoire. Un redémarrage du serveur les interrompt. Déployez le serveur et le client ensemble entre deux séances, puis rechargez les onglets. Les fichiers dont le nom contient une empreinte sont mis en cache pendant un an. Après le remplacement d’une image sous le même nom, le navigateur peut conserver sa copie pendant une heure.
 
 ## Comportement des parties
 
-- Le maître corrige les manches manuelles. À zéro, les élèves ne peuvent plus voter et le maître peut encore corriger. Une pause suspend les réponses et le décompte.
-- Si le maître quitte avant le lancement, la salle ferme. En cours de partie manuelle, son départ termine la partie. En mode préparé, le serveur conserve les catégories, reprend le décompte et continue avec les élèves restants. Le joueur IA, exécuté chez le maître, quitte avec lui.
+- En correction manuelle, à zéro, seul le maître peut encore répondre. Une pause suspend les réponses et le décompte.
+- Si le maître quitte avant le lancement, la salle ferme. Son départ en cours de partie manuelle termine la partie. En mode préparé, le serveur conserve les catégories, reprend le décompte et continue avec les élèves restants. Le joueur IA quitte avec le maître.
 - Une déconnexion fait quitter la salle. Le code redevient disponible quand la dernière personne est partie. Les participants ne peuvent entrer qu’avant le premier tour. La limite de joueurs inclut l’IA et exclut le maître.
+- Le jeu, l’historique, le survol et l’IA utilisent les images originales. Les miniatures servent à la préparation de la salle.

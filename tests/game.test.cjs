@@ -128,8 +128,12 @@ test('salle vide, maître déconnecté avant démarrage et réutilisation du cod
 test('validation des paramètres, des pseudos, de la capacité et des entrées tardives', async t => {
   const { create, join, connect } = await classroom(t)
   const other = await connect()
-  for (const invalid of [{ sizeLimit: 0 }, { sizeLimit: 1.2 }, { autoRun: true },
-    { imageSet: 'absent' }, { rule: '   ' }, { pseudo: '' }, { roundDuration: -1 }]) {
+  for (const invalid of [
+    { sizeLimit: 0 }, { sizeLimit: 1.2 }, { roundDuration: -1 },
+    { imageSet: 'absent' }, { imageSet: ['cards'] }, { rule: '   ' }, { pseudo: '' },
+    { pseudo: 'Eleus-IA', hasAI: true }, { hasAI: 'true' }, { autoRun: true },
+    { autoRun: true, acceptedImages: cards }, { autoRun: true, acceptedImages: ['unknown.png'] }
+  ]) {
     assert.equal((await request(other, 'createRoom', { ...config, ...invalid })).ok, false)
   }
   const host = await create({ hasAI: true, sizeLimit: 2 })

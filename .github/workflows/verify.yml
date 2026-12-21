@@ -1,0 +1,22 @@
+name: Vérifications
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run verify
+      - name: Vérifier que les fichiers générés restent hors du dépôt
+        run: |
+          test -z "$(git ls-files -- node_modules build)"
+          git diff --exit-code HEAD

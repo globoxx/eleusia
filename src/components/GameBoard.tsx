@@ -1,20 +1,20 @@
-import PhotoStrip from './PhotoStrip'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import Slider from '@mui/material/Slider'
 import CheckRounded from '@mui/icons-material/CheckRounded'
 import CloseRounded from '@mui/icons-material/CloseRounded'
 import PauseRounded from '@mui/icons-material/PauseRounded'
 import PlayArrowRounded from '@mui/icons-material/PlayArrowRounded'
 import VisibilityRounded from '@mui/icons-material/VisibilityRounded'
-import Header from './Header'
-import './GameBoard.css'
 import type { GameSocket, RoomData } from '../protocol'
+import Header from './Header'
+import PhotoStrip from './PhotoStrip'
 import ImagesContainer from './ImagesContainer'
 import UsersTable from './UsersTable'
-import PointsFeedback from './Modals/PointsModal'
+import PointsFeedback from './PointsFeedback'
 import Timer from './Timer'
 import EndOfGameModal from './Modals/EndOfGameModal'
-import type MyModel from './AIModel'
+import useAIPlayer from './useAIPlayer'
+import './GameBoard.css'
 
 const marks = [
     { value: -1, label: 'Refuser' },
@@ -23,69 +23,6 @@ const marks = [
     { value: 0.5 },
     { value: 1, label: 'Accepter' }
 ]
-
-function useAIPlayer(socket: GameSocket, room: string, enabled: boolean, roomData: RoomData) {
-    const { roundId, currentImage, history, paused, timer } = roomData
-    const open = enabled && !paused && timer > 0
-    const pending = useRef<{ roundId: number, result: Promise<number | undefined> }>()
-    const sent = useRef<number>()
-    const modelRef = useRef<typeof MyModel>()
-
-    useEffect(() => {
-        if (!enabled) return
-        let active = true
-        import('./AIModel').then(module => {
-            if (!active) return
-            modelRef.current = module.default
-            return modelRef.current.initialize()
-        }).catch(error => console.error('Error initializing model:', error))
-        return () => {
-            active = false
-            pending.current = undefined
-            sent.current = undefined
-            void modelRef.current?.dispose()
-            modelRef.current = undefined
-        }
-    }, [enabled, room])
-
-    useEffect(() => {
-        if (!open || !currentImage || !history.length || sent.current === roundId) return
-
-        // One training run per image, even if the room pauses or participants leave.
-        // Queue it behind the previous fit, which cannot be interrupted mid-epoch.
-        if (pending.current?.roundId !== roundId) {
-            const previous = pending.current?.result ?? Promise.resolve()
-            const result = previous.then(async () => {
-                if (pending.current?.roundId !== roundId) return
-                // Retry a failed chunk request when a new round starts.
-                const model = modelRef.current ?? (await import('./AIModel')).default
-                if (pending.current?.roundId !== roundId) return
-                modelRef.current = model
-                await model.initialize()
-                if (pending.current?.roundId !== roundId) return
-                await model.trainModel(history.map(turn => turn.image), history.map(turn => turn.label === 1 ? 1 : 0))
-                if (pending.current?.roundId !== roundId) return
-                const prediction = await model.predictImage(currentImage)
-                return Number((prediction[1] * 2 - 1).toFixed(2))
-            }).catch(error => {
-                console.error('Error predicting image:', error)
-                return undefined
-            })
-            pending.current = { roundId, result }
-        }
-
-        // A paused round can reuse its prediction on resume. Expired rounds cannot vote.
-        let active = true
-        pending.current.result.then(value => {
-            if (!active || value === undefined || !socket.connected) return
-            sent.current = roundId
-            socket.emit('vote', room, roundId, value, true, accepted => {
-                if (!accepted && sent.current === roundId) sent.current = undefined
-            })
-        })
-        return () => { active = false }
-    }, [open, currentImage, history, roundId, room, socket])
-}
 
 type GameBoardProps = {
     socket: GameSocket
@@ -182,14 +119,26 @@ function Lobby({ socket, room, pseudo, roomData }: Omit<GameBoardProps, 'callbac
     )
 }
 
-function GameBoard({ socket, pseudo, room, roomData, callbackLeaveRoom }: GameBoardProps) {
+// Both histories are displayed newest first, without reordering the source
+// used by the classifier and the score chart.
+function groupCorrections(history: RoomData['history']) {
+    const accepted: string[] = []
+    const refused: string[] = []
+    for (let i = history.length - 1; i >= 0; i--) {
+        const { image, label } = history[i]
+        const group = label === 1 ? accepted : refused
+        group.push(image)
+    }
+    return { accepted, refused }
+}
+
+export default function GameBoard({ socket, pseudo, room, roomData, callbackLeaveRoom }: GameBoardProps) {
     const { creator, users, history, roundId, currentImage, paused, timer, hasStarted, hasFinished, autoRun } = roomData
     const isCreator = pseudo === creator
     const waiting = hasStarted && !hasFinished && timer === 0
     const last = history[history.length - 1]
     const player = users[pseudo]
-    const accepted = useMemo(() => history.filter(turn => turn.label === 1).map(turn => turn.image).reverse(), [history])
-    const refused = useMemo(() => history.filter(turn => turn.label === -1).map(turn => turn.image).reverse(), [history])
+    const { accepted, refused } = useMemo(() => groupCorrections(history), [history])
 
     useAIPlayer(socket, room, isCreator && roomData.hasAI && !hasFinished, roomData)
 
@@ -267,5 +216,3 @@ function GameBoard({ socket, pseudo, room, roomData, callbackLeaveRoom }: GameBo
         </>
     )
 }
-
-export default GameBoard

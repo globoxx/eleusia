@@ -1,9 +1,10 @@
+import { expect, test, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import EndOfGameModal from './EndOfGameModal'
 import type { RoomData } from '../../protocol'
 
-const mockDownload = jest.fn()
-jest.mock('../ScoreChart', () => {
+const mockDownload = vi.hoisted(() => vi.fn())
+vi.mock('../ScoreChart', () => {
     mockDownload()
     throw new Error('Chunk indisponible')
 })
@@ -15,13 +16,13 @@ const room: RoomData = {
 }
 
 test('aucun téléchargement du graphique sans score', () => {
-    render(<EndOfGameModal roomData={room} pseudo="Prof" onLeave={jest.fn()} />)
+    render(<EndOfGameModal roomData={room} pseudo="Prof" onLeave={vi.fn()} />)
     expect(mockDownload).not.toHaveBeenCalled()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
 })
 
 test('la règle et le retour restent accessibles pendant le téléchargement et après un échec', async () => {
-    const leave = jest.fn()
+    const leave = vi.fn()
     const users = { Ana: { lastScore: 50, totalScore: 50, allScores: [50] } }
     render(<EndOfGameModal roomData={{ ...room, users }} pseudo="Ana" onLeave={leave} />)
     expect(screen.getByText('Chargement du graphique…')).toBeVisible()

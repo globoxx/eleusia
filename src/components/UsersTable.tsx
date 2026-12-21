@@ -1,6 +1,6 @@
-import React from 'react'
-import type { RoomData } from '../protocol'
+import { memo } from 'react'
 import GroupsRounded from '@mui/icons-material/GroupsRounded'
+import type { RoomData } from '../protocol'
 
 type UsersTableProps = Pick<RoomData, 'users' | 'creator' | 'hasStarted'> & { pseudo: string }
 
@@ -46,4 +46,4 @@ function UsersTable({ users, creator, hasStarted, pseudo }: UsersTableProps) {
     )
 }
 
-export default React.memo(UsersTable)
+export default memo(UsersTable)

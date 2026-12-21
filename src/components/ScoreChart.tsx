@@ -1,16 +1,16 @@
-import React, { useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { CategoryScale, Chart, LineElement, LinearScale, PointElement, Tooltip } from 'chart.js'
 import type { ChartOptions } from 'chart.js'
 import { Line } from 'react-chartjs-2'
-import type { RoomData } from '../protocol'
+import type { RoomData, User } from '../protocol'
 
 Chart.register(CategoryScale, LinearScale, LineElement, PointElement, Tooltip)
 
 const colors = ['#5b40b2', '#197c61', '#c24b3e', '#2175cd', '#c47b00', '#bc3e93', '#008492', '#754233']
 const patterns = [[], [7, 4], [2, 3], [8, 3, 2, 3]]
-const font = { family: '"DM Sans", sans-serif', size: 13, weight: '550' }
+const font = { family: '"DM Sans", sans-serif', size: 13, weight: 550 }
 const ticks = { color: '#514c62', font, precision: 0 }
-const title = { display: true, color: '#201b2e', font: { ...font, weight: '700' } }
+const title = { display: true, color: '#201b2e', font: { ...font, weight: 700 } }
 
 function cumulativeSum(points: number[]) {
     const totals = [0]
@@ -19,7 +19,7 @@ function cumulativeSum(points: number[]) {
 }
 
 type ScoreChartProps = {
-    scores: Record<string, number[]>
+    scores: Record<string, User['allScores']>
     pseudo: string
     isCreator: boolean
     history: RoomData['history']

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import Dialog from '@mui/material/Dialog'
 import type { RoomData } from '../../protocol'
 import './Dialogs.css'

@@ -1,26 +1,8 @@
-import express from 'express'
-import cors from 'cors'
-import { createServer } from 'http'
+import { createServer } from 'node:http'
 import { Server } from 'socket.io'
-import path from 'path'
-import { readdirSync } from 'fs'
-import type { Admit, ClientEvents, CreateRoom, ImageSets, ServerEvents } from './src/protocol'
-import { AI, GameRoom, validName } from './server/GameRoom'
-
-const compression: () => express.RequestHandler = require('compression')
-const buildFolder = path.join(__dirname, 'build')
-const imagesFolder = path.join(__dirname, 'public', 'images')
-
-function readImages(): ImageSets {
-  const sets: ImageSets = {}
-  for (const folder of readdirSync(imagesFolder, { withFileTypes: true })) {
-    if (!folder.isDirectory()) continue
-    sets[folder.name] = readdirSync(path.join(imagesFolder, folder.name))
-      .filter(file => /\.(png|jpg)$/i.test(file))
-      .map(file => path.posix.join('images', folder.name, file))
-  }
-  return sets
-}
+import type { Admit, ClientEvents, ImageSets, ServerEvents } from './src/protocol'
+import { GameRoom } from './server/GameRoom'
+import { createHttpApp, readImages } from './server/resources'
 
 function clean(value: unknown) {
   return typeof value === 'string' ? value.trim() : ''
@@ -31,19 +13,6 @@ function channel(id: string) {
   return `game:${id}`
 }
 
-function validOptions(options: CreateRoom, images: string[]) {
-  const { roundDuration, sizeLimit, acceptedImages, hasAI, autoRun } = options
-  if (!options.roomId || !options.rule || !validName(options.pseudo)) return false
-  if (typeof hasAI !== 'boolean' || typeof autoRun !== 'boolean') return false
-  if (hasAI && options.pseudo === AI) return false
-  if (!Number.isSafeInteger(roundDuration) || roundDuration < 1) return false
-  if (!Number.isSafeInteger(sizeLimit) || sizeLimit < 1) return false
-  if (!Array.isArray(images) || !images.length || !Array.isArray(acceptedImages)) return false
-  if (!autoRun) return true
-  const accepted = new Set(acceptedImages)
-  return accepted.size > 0 && accepted.size < images.length && acceptedImages.every(image => images.includes(image))
-}
-
 interface ServerOptions {
   images?: ImageSets
   now?: () => number
@@ -51,16 +20,7 @@ interface ServerOptions {
 }
 
 export function createGameServer({ images = readImages(), now = () => performance.now(), intervalMs = 100 }: ServerOptions = {}) {
-  const app = express()
-  app.use(cors())
-  // Only CRA's content-hashed files can safely be cached across deployments.
-  const originals = express.static(imagesFolder, { maxAge: '1h' })
-  app.use('/images', originals)
-  app.use('/thumbnails', express.static(path.join(buildFolder, 'thumbnails'), { maxAge: '1h' }), originals)
-  app.use(compression())
-  app.use('/static', express.static(path.join(buildFolder, 'static'), { immutable: true, maxAge: '1y' }))
-  app.use(express.static(buildFolder))
-  const httpServer = createServer(app)
+  const httpServer = createServer(createHttpApp())
   const io = new Server<ClientEvents, ServerEvents>(httpServer)
   const rooms = new Map<string, GameRoom>()
 
@@ -103,9 +63,8 @@ export function createGameServer({ images = readImages(), now = () => performanc
       const id = clean(options?.roomId)
       if (rooms.has(id)) return ack({ ok: false, error: 'Ce code de salle est déjà utilisé.' })
       const config = { ...options, roomId: id, pseudo: clean(options?.pseudo), rule: clean(options?.rule) }
-      const deck = images[config.imageSet]
-      if (!validOptions(config, deck)) return ack({ ok: false, error: 'Paramètres de partie invalides.' })
-      const room = new GameRoom(config, deck)
+      const room = GameRoom.create(config, images)
+      if (!room) return ack({ ok: false, error: 'Paramètres de partie invalides.' })
       rooms.set(id, room)
       admit(id, config.pseudo, room, ack)
     })

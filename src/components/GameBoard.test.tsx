@@ -1,17 +1,19 @@
-import React from 'react'
+import { expect, test, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { GameSocket, RoomData } from '../protocol'
 import MyModel from './AIModel'
 import GameBoard from './GameBoard'
 
-jest.mock('./AIModel', () => ({
-    initialize: jest.fn(),
-    dispose: jest.fn(),
-    trainModel: jest.fn(),
-    predictImage: jest.fn(),
+vi.mock('./AIModel', () => ({
+    default: {
+        initialize: vi.fn(),
+        dispose: vi.fn(),
+        trainModel: vi.fn(),
+        predictImage: vi.fn(),
+    },
 }))
 
-jest.mock('./ScoreChart', () => () => null)
+vi.mock('./ScoreChart', () => ({ default: () => null }))
 
 const room: RoomData = {
     creator: 'Prof', roundDuration: 10, autoRun: false, hasAI: false,
@@ -24,9 +26,9 @@ const room: RoomData = {
 }
 
 function setup(pseudo = 'Alex', initial = room) {
-    const emit = jest.fn()
+    const emit = vi.fn()
     const socket = { connected: true, emit } as unknown as GameSocket
-    const leave = jest.fn()
+    const leave = vi.fn()
     const board = (data: RoomData) => (
         <GameBoard room="A" pseudo={pseudo} socket={socket} roomData={data} callbackLeaveRoom={leave} />
     )
@@ -83,7 +85,7 @@ test('Le bilan sans score permet de revenir à l’accueil sans recharger la pag
 
 test('L’IA utilise la dernière correction, écarte une prédiction tardive et ne réentraîne pas au décompte', async () => {
     let finishPrediction!: (value: Float32Array) => void
-    jest.mocked(MyModel.predictImage).mockResolvedValue(new Float32Array([0.2, 0.8])).mockImplementationOnce(() => new Promise(resolve => {
+    vi.mocked(MyModel.predictImage).mockResolvedValue(new Float32Array([0.2, 0.8])).mockImplementationOnce(() => new Promise(resolve => {
         finishPrediction = resolve
     }))
     const second: RoomData = {
@@ -135,4 +137,19 @@ test('Le modèle reste inactif chez les élèves et dans les salles sans IA', as
     student.unmount()
     teacher.unmount()
     expect(MyModel.dispose).not.toHaveBeenCalled()
+})
+
+test('les historiques affichent les dernières corrections en tête sans réordonner les données du modèle', () => {
+    const history: RoomData['history'] = [
+        { image: 'a.png', label: 1 },
+        { image: 'b.png', label: -1 },
+        { image: 'c.png', label: 1 },
+        { image: 'd.png', label: -1 }
+    ]
+    const before = history.slice()
+    setup('Alex', { ...room, history })
+    const paths = (label: string) => screen.getAllByAltText(label).map(node => node.getAttribute('src'))
+    expect(paths('Accepté')).toEqual(['c.png', 'a.png'])
+    expect(paths('Refusé')).toEqual(['d.png', 'b.png'])
+    expect(history).toEqual(before)
 })

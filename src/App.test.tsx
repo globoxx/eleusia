@@ -1,12 +1,12 @@
-import React from 'react'
-import { EventEmitter } from 'events'
+import { expect, test, vi } from 'vitest'
+import { StrictMode } from 'react'
+import { EventEmitter } from 'node:events'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { io } from 'socket.io-client'
 import App from './App'
 import type { Admission, GameUpdate, RoomData } from './protocol'
 
-jest.mock('socket.io-client', () => ({ io: jest.fn() }))
-jest.mock('./components/AIModel', () => ({}))
+vi.mock('socket.io-client', () => ({ io: vi.fn() }))
 
 const lobby: RoomData = {
   creator: 'Prof', roundDuration: 10, autoRun: false, hasAI: false,
@@ -23,10 +23,10 @@ function mount() {
     disconnect() { events.emit('disconnect') },
     timeout() { return this }
   })
-  jest.mocked(io).mockReturnValue(socket as unknown as ReturnType<typeof io>)
-  const requestImages = jest.fn()
+  vi.mocked(io).mockReturnValue(socket as unknown as ReturnType<typeof io>)
+  const requestImages = vi.fn()
   socket.on('requestImages', requestImages)
-  const view = render(<React.StrictMode><App /></React.StrictMode>)
+  const view = render(<StrictMode><App /></StrictMode>)
   return { socket, requestImages, unmount: view.unmount }
 }
 
@@ -54,7 +54,7 @@ test('attend la confirmation, permet une nouvelle tentative et quitte sans recha
   fireEvent.click(join)
   reply({ ok: true, room: lobby })
   expect(screen.getByText('Salle 702')).toBeVisible()
-  const left = jest.fn()
+  const left = vi.fn()
   socket.on('leaveRoom', left)
   fireEvent.click(screen.getByRole('button', { name: /Quitter/ }))
   expect(left).toHaveBeenCalledWith('702')
@@ -87,7 +87,7 @@ test('chaque manche est appliquée une fois, et une correction manquante demande
     completed: 1, roundId: 2, currentImage: 'two.png', timer: 10, label: 1,
     scores: { Alex: 50 }, rule: '', paused: false, hasAI: false, hasFinished: false
   }
-  const refresh = jest.fn()
+  const refresh = vi.fn()
   socket.on('requestRoomData', refresh)
   act(() => {
     socket.emit('updateRoomData', first)
@@ -126,10 +126,35 @@ test('une déconnexion retire le plateau même si la connexion revient', async (
 test('la fermeture de la salle avant démarrage libère la place de l’élève', async () => {
   const { socket, reply } = await setup()
   reply({ ok: true, room: lobby })
-  const left = jest.fn()
+  const left = vi.fn()
   socket.on('leaveRoom', left)
   act(() => { socket.emit('updateRoomData', { ...lobby, hasFinished: true }) })
   expect(left).toHaveBeenCalledWith('702')
   expect(screen.getByText(/Le maître a quitté/)).toBeVisible()
   expect(screen.getByText('Eleusia')).toBeVisible()
+})
+
+test('une demande de resynchronisation ne bloque pas la salle suivante', async () => {
+  const { socket, reply } = await setup()
+  reply({ ok: true, room: lobby })
+  const refresh = vi.fn()
+  socket.on('requestRoomData', refresh)
+  const update: GameUpdate = {
+    completed: 1, roundId: 2, currentImage: 'next.png', timer: 10, label: 1,
+    scores: { Alex: 50 }, rule: '', paused: false, hasAI: false, hasFinished: false
+  }
+  act(() => { socket.emit('gameUpdate', update) })
+  expect(refresh).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: /Quitter/ }))
+  fireEvent.change(screen.getByRole('textbox', { name: /Pseudo/ }), { target: { value: 'Alex' } })
+  fireEvent.change(screen.getByRole('textbox', { name: /Code de la salle/ }), { target: { value: '702' } })
+  fireEvent.click(screen.getByRole('button', { name: /Rejoindre la salle/ }))
+  reply({ ok: true, room: lobby })
+  act(() => {
+    socket.emit('updateRoomData', { ...lobby, hasStarted: true, roundId: 1, currentImage: 'new.png' })
+    socket.emit('gameUpdate', update)
+  })
+  expect(screen.getByText('50 pts')).toBeVisible()
+  expect(screen.getByAltText('Accepté')).toHaveAttribute('src', 'new.png')
+  expect(refresh).toHaveBeenCalledTimes(1)
 })

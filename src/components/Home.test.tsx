@@ -1,3 +1,4 @@
+import { expect, test, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import Home from './Home'
 
@@ -8,7 +9,7 @@ function fill(label: string, value: string) {
 }
 
 test('la création conserve les réglages et les codes propres à chaque mode', () => {
-  const enter = jest.fn()
+  const enter = vi.fn()
   render(<Home allImages={images} disabled={false} onEnter={enter} />)
   fill('Pseudo', 'Alice')
   fill('Code de la salle', '702')
@@ -33,7 +34,7 @@ test('la création conserve les réglages et les codes propres à chaque mode', 
 })
 
 test('la préparation exige deux catégories et ne mélange pas les collections', () => {
-  const enter = jest.fn()
+  const enter = vi.fn()
   render(<Home allImages={images} disabled={false} onEnter={enter} />)
   fireEvent.click(screen.getByText('Créer'))
   fill('Pseudo', 'Alice')
@@ -56,7 +57,7 @@ test('la préparation exige deux catégories et ne mélange pas les collections'
 })
 
 test('les deux vues de préparation utilisent les miniatures et la partie conserve le fichier d’origine', () => {
-  const enter = jest.fn()
+  const enter = vi.fn()
   const source = 'images/objects/objet.png'
   render(
     <Home allImages={{ objects: [source, 'images/objects/autre.png'] }} disabled={false} onEnter={enter} />

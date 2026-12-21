@@ -1,3 +1,4 @@
+import { expect, test } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import ImagesContainer, { historyGrid } from './ImagesContainer'
 

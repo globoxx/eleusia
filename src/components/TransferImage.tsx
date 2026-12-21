@@ -1,9 +1,9 @@
-import CollectionThumbnail from './CollectionThumbnail'
-import React, { useState } from 'react'
+import { memo, useState, type ReactNode } from 'react'
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded'
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
 import CheckRounded from '@mui/icons-material/CheckRounded'
 import CloseRounded from '@mui/icons-material/CloseRounded'
+import CollectionThumbnail from './CollectionThumbnail'
 
 type TransferProps = {
   visible: boolean
@@ -30,7 +30,7 @@ function TransferImage({ visible, images, accepted, onChange }: TransferProps) {
     setSelected(next)
   }
 
-  function category(title: string, items: string[], checked: string[], icon: React.ReactNode) {
+  function category(title: string, items: string[], checked: string[], icon: ReactNode) {
     return (
       <section className="transfer-category" aria-label={title}>
         <div className="transfer-heading">
@@ -82,4 +82,4 @@ function TransferImage({ visible, images, accepted, onChange }: TransferProps) {
   )
 }
 
-export default React.memo(TransferImage)
+export default memo(TransferImage)

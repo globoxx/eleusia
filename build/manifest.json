@@ -1,9 +1,0 @@
-{
-  "short_name": "Eleusia",
-  "name": "Eleusia · Dans la peau d’une IA",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }],
-  "start_url": ".",
-  "display": "standalone",
-  "theme_color": "#f9f9f8",
-  "background_color": "#f9f9f8"
-}

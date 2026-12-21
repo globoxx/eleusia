@@ -1,4 +1,4 @@
-// Generate display-only previews after CRA has copied public/ to build/.
+// Generate display-only previews after Vite has copied public/ to build/.
 // Missing previews are served from the original collection by Express.
 const { mkdir, readdir, stat, writeFile } = require('node:fs/promises')
 const path = require('node:path')
@@ -34,7 +34,7 @@ async function thumbnails(root) {
   console.log(`${count} miniatures générées.`)
 }
 
-thumbnails(path.resolve(process.env.BUILD_PATH || 'build')).catch(error => {
+thumbnails(path.resolve('build')).catch(error => {
   console.error(error)
   process.exitCode = 1
 })

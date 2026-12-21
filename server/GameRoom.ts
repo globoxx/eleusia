@@ -1,12 +1,12 @@
-import type { CreateRoom, GameUpdate, RoomData, User } from '../src/protocol'
+import type { CreateRoom, GameUpdate, ImageSets, RoomData, User } from '../src/protocol'
 
-export const AI = 'Eleus-IA'
+const AI = 'Eleus-IA'
 
 function newUser(): User {
   return { totalScore: 0, lastScore: null, allScores: [] }
 }
 
-export function validName(pseudo: string): boolean {
+function validName(pseudo: string): boolean {
   return pseudo.length > 0 && pseudo.length <= 15
 }
 
@@ -22,7 +22,27 @@ export class GameRoom {
   private pausedAt = 0
   private players: string[] = []
 
-  constructor(options: CreateRoom, images: string[]) {
+  static create(options: CreateRoom, sets: ImageSets): GameRoom | undefined {
+    const { roomId, rule, pseudo, roundDuration, sizeLimit, imageSet, acceptedImages, hasAI, autoRun } = options
+    if (!roomId || !rule || !validName(pseudo)) return
+    if (typeof hasAI !== 'boolean' || typeof autoRun !== 'boolean') return
+    if (hasAI && pseudo === AI) return
+    if (!Number.isSafeInteger(roundDuration) || roundDuration < 1) return
+    if (!Number.isSafeInteger(sizeLimit) || sizeLimit < 1) return
+    if (typeof imageSet !== 'string' || !Array.isArray(acceptedImages)) return
+
+    const images = sets[imageSet]
+    if (!Array.isArray(images) || !images.length) return
+    if (autoRun) {
+      const accepted = new Set(acceptedImages)
+      if (!accepted.size || accepted.size >= images.length) return
+      const available = new Set(images)
+      if (!acceptedImages.every(image => available.has(image))) return
+    }
+    return new GameRoom(options, images)
+  }
+
+  private constructor(options: CreateRoom, images: string[]) {
     const { pseudo, roundDuration, autoRun, hasAI } = options
     this.deck = [...images]
     this.accepted = new Set(options.acceptedImages)

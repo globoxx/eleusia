@@ -1,14 +1,15 @@
+import { expect, test, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { Line } from 'react-chartjs-2'
 import type { Chart, TooltipModel } from 'chart.js'
 import ScoreChart from './ScoreChart'
 import type { RoomData } from '../protocol'
 
-jest.mock('react-chartjs-2', () => ({ Line: jest.fn(() => null) }))
+vi.mock('react-chartjs-2', () => ({ Line: vi.fn(() => null) }))
 
 const scores = { Ana: [50, -20], Bob: [0, 100] }
 const history: RoomData['history'] = [{ image: 'first.png', label: 1 }, { image: 'second.png', label: -1 }]
-const plot = () => jest.mocked(Line).mock.calls.at(-1)![0]
+const plot = () => vi.mocked(Line).mock.calls.at(-1)![0]
 
 test('seules les courbes sélectionnées sont envoyées au graphique, même en mode cumulé', () => {
     render(<ScoreChart scores={scores} pseudo="Bob" history={history} isCreator={false} />)

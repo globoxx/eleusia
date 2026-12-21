@@ -1,19 +1,20 @@
-/** @jest-environment node */
+// @vitest-environment node
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as tf from '@tensorflow/tfjs'
 import MyModel from './AIModel'
 
 // Exercise the real classifier on CPU, without a network call to MobileNet.
-jest.mock('@tensorflow/tfjs', () => ({
-  ...jest.requireActual('@tensorflow/tfjs'),
-  loadGraphModel: jest.fn()
+vi.mock('@tensorflow/tfjs', async importOriginal => ({
+  ...await importOriginal<typeof import('@tensorflow/tfjs')>(),
+  loadGraphModel: vi.fn()
 }))
 
 const extractor = {
-  predict: jest.fn(),
-  dispose: jest.fn()
+  predict: vi.fn(),
+  dispose: vi.fn()
 }
 
-const decoded = jest.fn()
+const decoded = vi.fn()
 class TestImage {
   data = new Uint8Array([255, 0, 0, 255])
   width = 1
@@ -26,15 +27,15 @@ class TestImage {
 }
 
 beforeEach(async () => {
-  Object.defineProperty(globalThis, 'Image', { value: TestImage, configurable: true })
+  vi.stubGlobal('Image', TestImage)
   await tf.setBackend('cpu')
   extractor.predict.mockImplementation(() => tf.zeros([1, 1024]))
-  jest.mocked(tf.loadGraphModel).mockResolvedValue(extractor as unknown as tf.GraphModel)
+  vi.mocked(tf.loadGraphModel).mockResolvedValue(extractor as unknown as tf.GraphModel)
 })
 
 afterEach(async () => {
   await MyModel.dispose()
-  Reflect.deleteProperty(globalThis, 'Image')
+  vi.unstubAllGlobals()
 })
 
 test('Chaque image est décodée et extraite une seule fois par partie', async () => {

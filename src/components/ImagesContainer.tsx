@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import CheckRounded from '@mui/icons-material/CheckRounded'
 import CloseRounded from '@mui/icons-material/CloseRounded'
 
@@ -26,7 +26,7 @@ type Preview = { src: string, above: boolean } | null
 
 // Pointer changes update only the floating preview. Keep the grid and its
 // ResizeObserver independent of mouse movement, including on the last round.
-const Thumbnails = React.memo(function Thumbnails({ images, accepted, setPreview }: HistoryProps & {
+const Thumbnails = memo(function Thumbnails({ images, accepted, setPreview }: HistoryProps & {
     setPreview: (preview: Preview) => void
 }) {
     const list = useRef<HTMLUListElement>(null)
@@ -125,4 +125,4 @@ function ImagesContainer({ images, accepted }: HistoryProps) {
     )
 }
 
-export default React.memo(ImagesContainer)
+export default memo(ImagesContainer)

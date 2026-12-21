@@ -1,4 +1,3 @@
-import React from 'react'
 import Dialog from '@mui/material/Dialog'
 import { BookIcon } from '../Header'
 import './Dialogs.css'
