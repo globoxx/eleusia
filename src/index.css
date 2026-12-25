@@ -9,6 +9,7 @@
   --mint: #eff8ef;
   --coral: #fff1ef;
   --line: #dcdce0;
+  --control-line: #908d9a;
   --stroke: 1px solid #c8c8ce;
   --header-height: clamp(78px, 12vh, 108px);
   font-family: 'DM Sans', sans-serif;
@@ -56,7 +57,7 @@ button:disabled { cursor: not-allowed; }
   font-size: 16px;
   font-weight: 450;
   border-radius: 8px;
-  border: 1px solid #b8b8bf;
+  border: 1px solid var(--control-line);
   padding-inline: 14px;
   background: white;
 }
@@ -91,9 +92,28 @@ button:disabled { cursor: not-allowed; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.site-header .btn {
+.site-header > .btn, .room-actions {
   grid-column: 3;
   justify-self: end;
+}
+.room-actions {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.25vw, 17px);
+}
+.room-actions .btn.rules-button {
+  color: var(--purple);
+  font-size: clamp(16px, 1.55vw, 21px);
+  gap: 9px;
+  padding-inline: 10px;
+}
+.room-actions .rules-button svg { font-size: .88em; }
+.room-actions .rules-button:enabled:hover { background: var(--lavender); }
+@media (max-width: 900px) {
+  .room-actions .rules-button span { display: none; }
+  .room-actions .btn.rules-button { padding-inline: 5px; font-size: 19px; }
+}
+.site-header .btn {
   font-size: clamp(17px, 1.75vw, 24px);
   font-weight: 500;
   background: transparent;
@@ -154,4 +174,65 @@ button:disabled { cursor: not-allowed; }
 .settings-option input[type=checkbox]:checked, .score-toggle input:checked { background: var(--purple); }
 .settings-option input[type=checkbox]:checked::before, .score-toggle input:checked::before {
   transform: translateX(17px);
+}
+
+/* Keep the room code and action targets usable when the header has less space. */
+@media (max-width: 799px), (max-height: 579px) {
+  :root { --header-height: 56px; }
+  .site-header {
+    display: flex;
+    width: 96%;
+    gap: 14px;
+    justify-content: space-between;
+  }
+  .site-brand { font-size: 22px; }
+  .site-title { font-size: 20px; min-width: 0; margin-right: auto; }
+  .site-header .btn { font-size: 15px; gap: 5px; padding: 6px; min-height: 40px; }
+  .room-actions { gap: 8px; }
+  .site-header .ranking-btn {
+    background: var(--lavender);
+    color: var(--purple);
+    padding: 7px 10px;
+    gap: 7px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .site-header .game-controls { display: flex; gap: 6px; }
+  .site-header .game-controls .btn { border: 1px solid var(--line); background: white; padding: 7px; }
+  .site-header .game-controls svg { font-size: 19px; }
+  .site-header .game-controls .game-finish { color: var(--red); }
+}
+@media (max-width: 660px) {
+  .site-header { gap: 7px; width: 95%; }
+  .room-actions { gap: 4px; }
+  .room-actions .btn { min-width: 40px; }
+  .site-header:has(.game-controls) .site-brand { font-size: 0; }
+  .site-header .site-brand img { width: 33px; height: 30px; }
+  .room-actions:has(.game-controls) .quit span { display: none; }
+  .room-actions:has(.game-controls) .quit svg { font-size: 17px; }
+}
+@media (max-width: 570px) {
+  .site-header:has(.site-title) .site-brand { font-size: 0; }
+  .site-title { font-size: 18px; }
+  .room-actions .control-label { display: none; }
+  .site-header .game-controls .btn { padding: 4px; }
+  .room-actions .game-controls { gap: 4px; }
+}
+@media (max-width: 799px), (max-height: 579px) {
+  #root:has(> .game-lobby) { display: flex; flex-direction: column; height: 100dvh; }
+  .site-header:has(+ .game-lobby) { flex: none; height: auto; min-height: var(--header-height); padding-block: 5px; }
+  .site-header:has(+ .game-lobby) .site-title { white-space: normal; overflow-wrap: anywhere; max-width: none; }
+  #root > .game-board.game-lobby { flex: 1; height: auto; }
+}
+@media (max-width: 440px) {
+  .room-actions .quit span { display: none; }
+  .room-actions .quit svg { font-size: 17px; }
+}
+@media (max-width: 370px) {
+  .site-header:has(.game-controls) .site-brand { display: none; }
+  .site-header { gap: 4px; }
+  .site-header .ranking-btn { padding-inline: 7px; }
+}
+@media (max-height: 400px) {
+  :root { --header-height: 48px; }
 }

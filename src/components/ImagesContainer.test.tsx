@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import ImagesContainer, { historyGrid } from './ImagesContainer'
 
 test('les 197 exemples précédents restent répartis sur des lignes complètes avant la dernière image', () => {
@@ -70,4 +70,28 @@ test('un aperçu de mot peut être fermé avec Échap ou en quittant la fenêtre
     fireEvent.mouseEnter(tile)
     fireEvent.blur(window)
     expect(container.querySelector('.history-preview')).toBeNull()
+})
+
+test('L’aperçu tactile survit aux événements souris synthétiques et se ferme au toucher extérieur', () => {
+    const { container } = render(<ImagesContainer compact images={['carte.png']} accepted />)
+    const tile = screen.getByRole('listitem')
+    const tap = createEvent.pointerUp(tile)
+    Object.defineProperty(tap, 'pointerType', { value: 'touch' })
+    fireEvent(tile, tap)
+    fireEvent.mouseEnter(tile)
+    fireEvent.mouseLeave(tile)
+    fireEvent.scroll(screen.getByRole('list'))
+    expect(container.querySelector('.history-preview img')).toHaveAttribute('src', 'carte.png')
+    fireEvent.pointerDown(document.body)
+    expect(container.querySelector('.history-preview')).toBeNull()
+})
+
+test('Le format compact garde toutes les images et une hauteur minimale pour le toucher', () => {
+    const images = Array.from({ length: 197 }, (_, i) => `image-${i}.jpg`)
+    const { rerender } = render(<ImagesContainer compact images={images} accepted />)
+    const list = screen.getByRole('list')
+    expect(list.style.gridTemplateRows).toContain('44px')
+    expect(list.children).toHaveLength(197)
+    rerender(<ImagesContainer images={images} accepted />)
+    expect(list.style.gridTemplateRows).not.toContain('44px')
 })

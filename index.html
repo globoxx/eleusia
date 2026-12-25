@@ -12,6 +12,52 @@
         font-style: normal;
         font-display: swap;
       }
+      /* Keep the startup view independent of the application bundle. */
+      #startup:not([hidden]) {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 21px;
+        background: #f9f9f8;
+        color: #1b1926;
+        font-family: 'DM Sans', sans-serif;
+      }
+      #startup strong {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 32px;
+        font-weight: 790;
+        letter-spacing: -1.4px;
+      }
+      #startup [role="status"] {
+        box-sizing: border-box;
+        margin: 8px;
+        width: 30px;
+        height: 30px;
+        border: 3px solid #d0cadf;
+        border-top-color: #593fad;
+        border-radius: 50%;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #startup [role="status"] { animation: startup-spin .8s linear infinite; }
+      }
+      @keyframes startup-spin { to { transform: rotate(360deg); } }
+      #startup button:not([hidden]) {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 12px 22px;
+        border: 0;
+        border-radius: 9px;
+        background: #593fad;
+        color: white;
+        font: 650 17px 'DM Sans', sans-serif;
+        cursor: pointer;
+      }
+      #startup button:hover { background: #493093; }
     </style>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f9f9f8" />
@@ -21,7 +67,34 @@
   </head>
   <body>
     <noscript>Activez JavaScript pour jouer à Eleusia.</noscript>
-    <div id="root"></div>
+    <div id="root">
+      <main id="startup" hidden>
+        <strong><img src="/icon.svg" alt="" width="42" height="38" />Eleusia</strong>
+        <span role="status" aria-label="Chargement du jeu"></span>
+        <button type="button" hidden>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-2 6.5M20 5v6h-6" />
+          </svg>
+          Réessayer
+        </button>
+      </main>
+    </div>
+    <script>
+      // React replaces the contents of #root as soon as the game starts.
+      setTimeout(() => {
+        const startup = document.getElementById('startup')
+        if (startup) startup.hidden = false
+      }, 500)
+      setTimeout(() => {
+        const startup = document.getElementById('startup')
+        if (!startup) return
+        startup.querySelector('[role="status"]').remove()
+        const retry = startup.querySelector('button')
+        retry.hidden = false
+        retry.addEventListener('click', () => location.reload())
+      }, 5000)
+    </script>
     <script type="module" src="/src/index.tsx"></script>
   </body>
 </html>

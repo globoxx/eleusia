@@ -1,6 +1,26 @@
 import Dialog from '@mui/material/Dialog'
-import { BookIcon } from '../Header'
+import { useState } from 'react'
 import './Dialogs.css'
+
+function BookIcon() {
+  return <svg width="1.4em" height="1.4em" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.65" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 6Q8 3 2 4.5V19Q8 17 12 20Q16 17 22 19V4.5Q16 3 12 6ZM12 6V20" />
+  </svg>
+}
+
+export function RulesButton({ compact = false }: { compact?: boolean }) {
+    const [open, setOpen] = useState(false)
+    return (
+        <>
+            <button type="button" className="btn rules-button" aria-haspopup="dialog"
+                aria-label="Règles du jeu" onClick={() => setOpen(true)}>
+                <BookIcon /><span>{compact ? 'Règles' : 'Règles du jeu'}</span>
+            </button>
+            <RulesModal open={open} handleClose={() => setOpen(false)} />
+        </>
+    )
+}
 
 type RulesProps = { open: boolean, handleClose: () => void }
 
@@ -44,7 +64,7 @@ export default function RulesModal({ open, handleClose }: RulesProps) {
             </p>
             <section className="rules-learning">
                 <h3>Et le lien avec l’IA ?</h3>
-                <p>Vous apprenez à partir d’exemples corrigés. C’est l’apprentissage supervisé. Comme pour une IA, le nombre et la diversité des exemples influencent vos prédictions. Si une IA joue aussi, comparez vos résultats et cherchez ses biais.</p>
+                <p>Le maître classe les images à l’avance ou pendant la partie. Si l’IA participe, elle observe la première correction, puis apprend à classer les images à partir des exemples du maître. C’est l’apprentissage supervisé.</p>
             </section>
             <footer className="rules-credits">
                 <span>Mémoire HEP de Vincent Gürtler · Images de l’auteur et de <a href="https://www.kaggle.com/">Kaggle</a></span>

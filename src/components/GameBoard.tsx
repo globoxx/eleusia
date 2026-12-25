@@ -1,28 +1,35 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import Slider from '@mui/material/Slider'
 import CheckRounded from '@mui/icons-material/CheckRounded'
-import CloseRounded from '@mui/icons-material/CloseRounded'
+import RefreshRounded from '@mui/icons-material/RefreshRounded'
+import AccessTimeRounded from '@mui/icons-material/AccessTimeRounded'
+import ManualDecision from './ManualDecision'
 import PauseRounded from '@mui/icons-material/PauseRounded'
 import PlayArrowRounded from '@mui/icons-material/PlayArrowRounded'
-import VisibilityRounded from '@mui/icons-material/VisibilityRounded'
-import type { GameSocket, RoomData } from '../protocol'
+import OutlinedFlagRounded from '@mui/icons-material/OutlinedFlagRounded'
+import WifiOffRounded from '@mui/icons-material/WifiOffRounded'
+import PeopleOutlined from '@mui/icons-material/PeopleOutlined'
+import type { GameSocket, HostProgress, RoomData } from '../protocol'
+import type { RestoredRound } from '../seatRecovery'
 import Header from './Header'
 import PhotoStrip from './PhotoStrip'
 import ImagesContainer from './ImagesContainer'
+import { beginClick, type LastClick } from './roundClick'
+import RoundImage from './RoundImage'
 import UsersTable from './UsersTable'
-import PointsFeedback from './PointsFeedback'
 import Timer from './Timer'
 import EndOfGameModal from './Modals/EndOfGameModal'
+import CompactRanking from './Modals/CompactRanking'
+import HostConfirmation, { type HostAction } from './Modals/HostConfirmation'
 import useAIPlayer from './useAIPlayer'
+import usePrediction from './usePrediction'
 import './GameBoard.css'
 
-const marks = [
-    { value: -1, label: 'Refuser' },
-    { value: -0.5 },
-    { value: 0, label: 'Aucune idée' },
-    { value: 0.5 },
-    { value: 1, label: 'Accepter' }
-]
+const refuse = { value: -1, label: 'Refuser' }
+const neutral = { value: 0, label: 'Aucune idée' }
+const accept = { value: 1, label: 'Accepter' }
+const marks = [refuse, { value: -0.5 }, neutral, { value: 0.5 }, accept]
 
 type GameBoardProps = {
     socket: GameSocket
@@ -30,63 +37,113 @@ type GameBoardProps = {
     room: string
     roomData: RoomData
     callbackLeaveRoom: () => void
+    reconnecting?: boolean
+    restored?: RestoredRound
+    progress?: HostProgress
 }
 
 type VoteProps = Pick<GameBoardProps, 'socket' | 'room'> & {
     roundId: number
     isCreator: boolean
     disabled: boolean
+    lastClick: LastClick
+    initialVote?: number | null
+    expired: boolean
+    prediction: ReturnType<typeof usePrediction>
+}
+
+const pauseTimeout = 3000
+
+// Keep the lock on the board when resizing moves the button to the header.
+function usePause(socket: GameSocket, room: string, paused: boolean, unavailable: boolean) {
+    const [requested, setRequested] = useState<boolean | null>(null)
+    const pending = requested !== null && requested !== paused && !unavailable
+    if (requested !== null && !pending) setRequested(null)
+
+    useEffect(() => {
+        if (!pending) return
+        const unlock = () => setRequested(null)
+        const refresh = window.setTimeout(() => {
+            if (socket.connected) socket.emit('requestRoomData')
+        }, pauseTimeout)
+        // If even the snapshot is lost, retrying the same target is safe.
+        const fallback = window.setTimeout(unlock, pauseTimeout * 2)
+        socket.on('updateRoomData', unlock)
+        return () => {
+            window.clearTimeout(refresh)
+            window.clearTimeout(fallback)
+            socket.off('updateRoomData', unlock)
+        }
+    }, [pending, socket])
+
+    function request() {
+        if (pending || unavailable || !socket.connected) return
+        setRequested(!paused)
+        socket.emit('pause', room, !paused)
+    }
+
+    return { pending, request }
 }
 
 // The round key resets both the slider and submission lock before rendering a new image.
-function RoundVote({ socket, room, roundId, isCreator, disabled }: VoteProps) {
-    const [value, setValue] = useState(0)
-    const [submitted, setSubmitted] = useState<number | null>(null)
-    const locked = disabled || submitted !== null
+function RoundVote({ socket, room, roundId, isCreator, disabled, lastClick, initialVote = null,
+    expired, prediction }: VoteProps) {
+    const [value, setValue] = useState(initialVote ?? 0)
+    const received = initialVote !== null || prediction.status === 'received'
+    const pending = prediction.status === 'pending'
+    const locked = disabled || received || pending
 
-    function submit(vote: number) {
+    function submit(event: MouseEvent<HTMLButtonElement>, vote: number) {
         if (locked || !socket.connected) return
-        setSubmitted(vote)
-        socket.emit('vote', room, roundId, vote, false, accepted => {
-            if (!accepted) setSubmitted(null)
-        })
+        if (beginClick(lastClick, event, roundId, 'confirm')) prediction.sendPrediction(vote)
     }
 
     if (isCreator) {
-        return (
-            <div className="game-decisions">
-                <button className="btn game-no" aria-pressed={submitted === -1} onClick={() => submit(-1)} disabled={locked}>
-                    <CloseRounded />Refuser
-                </button>
-                <button className="btn game-yes" aria-pressed={submitted === 1} onClick={() => submit(1)} disabled={locked}>
-                    <CheckRounded />Accepter
-                </button>
-            </div>
-        )
+        return <ManualDecision socket={socket} room={room} roundId={roundId} lastClick={lastClick}
+            initialVote={initialVote} disabled={disabled} />
     }
+
+    const choice = value < 0 ? refuse : value > 0 ? accept : neutral
+    const points = Math.round(Math.abs(value) * 100)
+    const description = points === 0 ? 'Aucune idée, 0 point' : `${choice.label}, gain ou perte de ${points} points`
 
     return (
         <div className="game-prediction">
             <Slider
                 aria-label="Prédiction"
-                valueLabelDisplay="auto"
+                aria-valuetext={description}
+                valueLabelDisplay="off"
                 disabled={locked}
                 value={value}
                 step={0.1}
                 min={-1}
                 max={1}
-                marks={marks}
+                marks={marks.map(mark => mark === choice
+                    ? { ...mark, label: <strong>{choice.label}</strong> }
+                    : mark)}
                 track={false}
-                onChange={(_, next) => { if (!locked && typeof next === 'number') setValue(next) }}
+                onChange={(_, next) => {
+                    if (locked || typeof next !== 'number') return
+                    lastClick.current = null
+                    setValue(next)
+                }}
             />
-            <button className="btn primary" onClick={() => submit(value)} disabled={locked}>
-                Confirmer
+            <button className="btn primary" onClick={e => submit(e, value)} disabled={locked}
+                aria-describedby={!received && !pending && !expired ? 'prediction-description' : undefined}
+                aria-live="polite" aria-busy={pending} data-received={received}>
+                {received ? <><CheckRounded />Réponse reçue</>
+                    : pending ? <><span className="game-spinner" aria-hidden="true" />Envoi…</>
+                    : expired ? <><AccessTimeRounded />Temps écoulé</>
+                    : prediction.status === 'rejected' ? <><RefreshRounded />Reconfirmer</>
+                    : <>Confirmer <span className="prediction-separator" aria-hidden="true">·</span>
+                        <span className="prediction-points" aria-hidden="true">{points ? `±${points} pts` : '0 pt'}</span></>}
             </button>
+            <span id="prediction-description" hidden>{description}</span>
         </div>
     )
 }
 
-function Lobby({ socket, room, pseudo, roomData }: Omit<GameBoardProps, 'callbackLeaveRoom'>) {
+function Lobby({ socket, room, pseudo, roomData, progress }: Omit<GameBoardProps, 'callbackLeaveRoom'>) {
     const { creator, users, autoRun, roundDuration } = roomData
     const isCreator = creator === pseudo
     return (
@@ -96,11 +153,12 @@ function Lobby({ socket, room, pseudo, roomData }: Omit<GameBoardProps, 'callbac
                     <h2>{isCreator ? 'La salle est prête !' : 'En attendant le départ…'}</h2>
                     <p>
                         {isCreator
-                            ? 'Partagez le code de la salle avec les joueurs. Démarrez la partie une fois tout le monde connecté.'
+                            ? 'Partagez le code de la salle. Les inscriptions ferment au démarrage.'
                             : 'Le maître du jeu va lancer la partie. Vous aurez ' + roundDuration + ' secondes pour classer chaque image.'}
                     </p>
                     {isCreator && (
                         <p className="game-duration">
+                            {progress && `${progress.totalImages} image${progress.totalImages > 1 ? 's' : ''} · `}
                             {roundDuration} s par image · {autoRun ? 'Correction automatique' : 'Correction manuelle'}
                         </p>
                     )}
@@ -132,22 +190,85 @@ function groupCorrections(history: RoomData['history']) {
     return { accepted, refused }
 }
 
-export default function GameBoard({ socket, pseudo, room, roomData, callbackLeaveRoom }: GameBoardProps) {
+function Progress({ roundId, totalImages, received, expected }: HostProgress) {
+    const complete = received === expected
+    return (
+        <div className="game-progress">
+            <span>Image {roundId}/{totalImages}</span>
+            {expected > 0 && (
+                <span className="game-replies" data-complete={complete}>
+                    {complete ? <CheckRounded /> : <PeopleOutlined />}
+                    {received}/{expected} réponse{expected > 1 ? 's' : ''}
+                </span>
+            )}
+        </div>
+    )
+}
+
+export default function GameBoard({ socket, pseudo, room, roomData, callbackLeaveRoom, reconnecting, restored, progress }: GameBoardProps) {
     const { creator, users, history, roundId, currentImage, paused, timer, hasStarted, hasFinished, autoRun } = roomData
     const isCreator = pseudo === creator
     const waiting = hasStarted && !hasFinished && timer === 0
     const last = history[history.length - 1]
     const player = users[pseudo]
+    const points = !isCreator && !hasFinished && !reconnecting && restored?.completed !== history.length
+        ? player?.lastScore : null
+    const [confirmation, setConfirmation] = useState<HostAction | null>(null)
+    const [loadedRound, setLoadedRound] = useState<number | null>(null)
+    const imageReady = !!currentImage && loadedRound === roundId
+    // Keep the gesture across round changes, but never across sessions.
+    const lastClick: LastClick = useRef(null)
+    const prediction = usePrediction(socket, room, roundId, lastClick, points === 0, restored)
     const { accepted, refused } = useMemo(() => groupCorrections(history), [history])
 
-    useAIPlayer(socket, room, isCreator && roomData.hasAI && !hasFinished, roomData)
+    const aiStatus = useAIPlayer(socket, room, isCreator && roomData.hasAI && !hasFinished, roomData,
+        imageReady && !reconnecting, restored)
+    const away = roomData.hostAwaySeconds ?? 0
+    const compact = useMediaQuery('(max-width: 799px), (max-height: 579px)') && hasStarted
+    const pause = usePause(socket, room, paused, !!reconnecting || hasFinished)
+    const pauseLabel = paused ? 'Reprendre' : 'Pause'
+    const controls = isCreator && !hasFinished && (
+        <div className="game-controls">
+            <button className="btn" disabled={pause.pending || reconnecting} aria-busy={pause.pending}
+                onClick={pause.request} aria-label={pauseLabel}>
+                {pause.pending ? <span className="game-spinner" aria-hidden="true" />
+                    : paused ? <PlayArrowRounded /> : <PauseRounded />}
+                {compact ? <span className="control-label">{pauseLabel}</span> : pauseLabel}
+            </button>
+            <button className="btn game-finish" disabled={reconnecting} onClick={() => setConfirmation('finish')}
+                aria-label="Terminer la partie">
+                <OutlinedFlagRounded />{compact ? <span className="control-label">Terminer</span> : 'Terminer la partie'}
+            </button>
+        </div>
+    )
+    const ranking = <UsersTable creator={creator} hasStarted users={users} pseudo={pseudo} aiStatus={aiStatus} />
 
-    const header = <Header room={room} onLeave={callbackLeaveRoom} />
+    const header = (
+        <>
+            <Header room={room} showRules={!hasFinished && (!hasStarted || paused)}
+                actions={compact && !hasFinished && <>
+                    {controls}
+                    <CompactRanking score={isCreator ? undefined : player?.totalScore ?? 0} timer={timer} paused={paused}>
+                        {ranking}
+                    </CompactRanking>
+                </>}
+                onLeave={isCreator && !hasFinished ? () => setConfirmation('leave') : callbackLeaveRoom} />
+            {isCreator && !hasFinished && confirmation && (
+                <HostConfirmation action={confirmation} room={roomData} reconnecting={reconnecting}
+                    onCancel={() => setConfirmation(null)}
+                    onConfirm={() => {
+                        setConfirmation(null)
+                        if (confirmation === 'leave') callbackLeaveRoom()
+                        else socket.emit('endGame', room)
+                    }} />
+            )}
+        </>
+    )
     if (!hasStarted) {
         return (
             <>
                 {header}
-                <Lobby socket={socket} room={room} pseudo={pseudo} roomData={roomData} />
+                <Lobby socket={socket} room={room} pseudo={pseudo} roomData={roomData} progress={progress} />
             </>
         )
     }
@@ -155,62 +276,67 @@ export default function GameBoard({ socket, pseudo, room, roomData, callbackLeav
     return (
         <>
             {header}
-            <main className="game-board">
+            <main className="game-board" data-compact={compact}>
                 <div className="game-history-column" style={{
-                    gridTemplateRows: [refused, accepted].map(images =>
+                    gridTemplateRows: compact ? undefined : [refused, accepted].map(images =>
                         `minmax(20%, ${Math.max(6, images.length)}fr)`
                     ).join(' ')
                 }}>
-                    <ImagesContainer images={refused} accepted={false} />
-                    <ImagesContainer images={accepted} accepted />
+                    <ImagesContainer compact={compact} images={refused} accepted={false} points={last?.label === -1 ? points : null}
+                        zeroLabel={prediction.zeroLabel} />
+                    <ImagesContainer compact={compact} images={accepted} accepted points={last?.label === 1 ? points : null}
+                        zeroLabel={prediction.zeroLabel} />
                 </div>
                 <section className="panel game-round" aria-label="Image et prédiction">
                     <div className="game-round-meta">
-                        <Timer remainingTime={timer} />
-                        {(paused || waiting) && (
+                        {reconnecting ? (
+                            <span className="game-reconnecting" role="status"><WifiOffRounded />Reconnexion…</span>
+                        ) : away > 0 ? (
+                            <span className="game-reconnecting game-host-away" role="timer">
+                                <PauseRounded />Maître déconnecté · Bilan dans {Math.floor(away / 60)}:{String(away % 60).padStart(2, '0')}
+                            </span>
+                        ) : <Timer remainingTime={timer} />}
+                        {isCreator && !reconnecting && !hasFinished && progress?.roundId === roundId && (
+                            <Progress {...progress} />
+                        )}
+                        {!reconnecting && !away && (paused || waiting) && (
                             <div className="game-status" role="status">
                                 {paused ? 'Partie en pause' : isCreator ? 'En attente de votre décision' : 'En attente du maître du jeu'}
                             </div>
                         )}
                     </div>
-                    <div className="game-image">
-                        {currentImage && <img key={roundId} src={currentImage} alt="À classer" />}
-                    </div>
+                    {currentImage && (
+                        <RoundImage key={'image-' + roundId} image={currentImage} ready={imageReady} reconnecting={reconnecting}
+                            onReady={() => setLoadedRound(roundId)}
+                            skip={isCreator && !autoRun ? { socket, room, roundId, paused: paused || !!reconnecting, lastClick } : undefined} />
+                    )}
                     {isCreator && autoRun ? (
                         <p className="game-automatic">Les images sont classées automatiquement.</p>
                     ) : !hasFinished && (
                         <RoundVote
-                            key={roundId}
+                            key={`vote-${roundId}-${restored?.connection ?? ''}`}
+                            initialVote={restored?.roundId === roundId ? restored.vote : null}
+                            prediction={prediction}
+                            expired={waiting}
+                            lastClick={lastClick}
                             socket={socket}
                             room={room}
                             roundId={roundId}
                             isCreator={isCreator}
-                            disabled={paused || !currentImage || (waiting && !isCreator)}
+                            disabled={!!reconnecting || paused || !imageReady || (waiting && !isCreator)}
                         />
                     )}
                 </section>
-                <aside className="game-side">
-                    {isCreator ? !hasFinished && (
-                        <div className="game-controls">
-                            <button className="btn" onClick={() => socket.emit('pause', room)}>
-                                {paused ? <><PlayArrowRounded />Reprendre</> : <><PauseRounded />Pause</>}
-                            </button>
-                            <button className="btn primary" onClick={() => socket.emit('endGame', room)}>
-                                <VisibilityRounded />Révéler la règle
-                            </button>
-                        </div>
-                    ) : (
+                {!compact && <aside className="game-side">
+                    {isCreator ? controls : (
                         <section className="panel game-result">
-                            {last && player?.lastScore != null && (
-                                <PointsFeedback key={history.length} points={player.lastScore} accepted={last.label === 1} />
-                            )}
                             <div className="game-score">
                                 Mon score <strong>{player?.totalScore ?? 0} pts</strong>
                             </div>
                         </section>
                     )}
-                    <UsersTable creator={creator} hasStarted users={users} pseudo={pseudo} />
-                </aside>
+                    {ranking}
+                </aside>}
             </main>
             {hasFinished && <EndOfGameModal roomData={roomData} pseudo={pseudo} onLeave={callbackLeaveRoom} />}
         </>

@@ -2,12 +2,12 @@ import { useState } from 'react'
 import Tooltip from '@mui/material/Tooltip'
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded'
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
-import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined'
 import HelpOutlineRounded from '@mui/icons-material/HelpOutlineRounded'
 import PhotoLibraryOutlined from '@mui/icons-material/PhotoLibraryOutlined'
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded'
 import type { CreateRoom, ImageSets } from '../protocol'
 import CollectionThumbnail from './CollectionThumbnail'
+import CollectionDownload from './CollectionDownload'
 import TransferImage from './TransferImage'
 import './RoomSettings.css'
 
@@ -15,12 +15,19 @@ type RoomSettingsProps = {
   allImages: ImageSets
   active: boolean
   disabled: boolean
+  pending: boolean
   onCreate: (options: Omit<CreateRoom, 'pseudo' | 'roomId'>) => void
 }
 
 const collections = {
   cards: 'Cartes', shapes: 'Formes', faces: 'Visages', cars: 'Voitures',
   animals: 'Animaux', abstract: 'Art abstrait', objects: 'Objets', words: 'Mots'
+}
+
+function countdownDuration(seconds: number) {
+  const minutes = Math.floor(seconds / 60)
+  const rest = seconds % 60
+  return [minutes && `${minutes} min`, rest && `${rest} s`].filter(Boolean).join(' ')
 }
 
 function Hint({ title, text }: { title: string, text: string }) {
@@ -33,7 +40,7 @@ function Hint({ title, text }: { title: string, text: string }) {
   )
 }
 
-export default function RoomSettings({ allImages, active, disabled, onCreate }: RoomSettingsProps) {
+export default function RoomSettings({ allImages, active, disabled, pending, onCreate }: RoomSettingsProps) {
   const [duration, setDuration] = useState('')
   const [imageSet, setImageSet] = useState('')
   const [rule, setRule] = useState('')
@@ -57,7 +64,7 @@ export default function RoomSettings({ allImages, active, disabled, onCreate }: 
   }
 
   return (
-    <fieldset className="room-settings" hidden={!active} disabled={!active}>
+    <fieldset className="room-settings" hidden={!active} disabled={!active || pending}>
       <div className="settings-fields">
         <div>
           <label className="field-label" htmlFor="round-duration">Durée du tour</label>
@@ -87,12 +94,7 @@ export default function RoomSettings({ allImages, active, disabled, onCreate }: 
               </select>
               <ExpandMoreRounded />
             </div>
-            <a className="btn settings-download" download="images.zip"
-              aria-label="Télécharger la collection" title="Télécharger la collection"
-              href={imageSet ? `/images_to_download/${imageSet}.zip` : undefined}
-              aria-disabled={!imageSet}>
-              <FileDownloadOutlined />
-            </a>
+            {active && <CollectionDownload key={imageSet} collection={imageSet} images={images} />}
           </div>
         </div>
         <div>
@@ -102,7 +104,12 @@ export default function RoomSettings({ allImages, active, disabled, onCreate }: 
             onChange={e => setRule(e.target.value)} />
         </div>
         <div>
-          <div className="field-label">Aperçu de la collection</div>
+          <div className="field-label settings-preview-label">
+            {images.length ? `Aperçu · ${images.length} image${images.length > 1 ? 's' : ''}` : 'Aperçu de la collection'}
+            {images.length > 0 && duration && (
+              <span>{countdownDuration(images.length * Number(duration))} de décompte max.</span>
+            )}
+          </div>
           <div className="settings-preview" key={imageSet}>
             {images.length ? images.slice(0, 50).map(image => (
               <CollectionThumbnail key={image} image={image} />
@@ -126,7 +133,7 @@ export default function RoomSettings({ allImages, active, disabled, onCreate }: 
             Ajouter une IA comme joueur (bêta)
           </label>
           <Hint title="Aide sur le joueur IA"
-            text="Le modèle MobileNet V3 apprend à partir de vos corrections et fait ses prédictions comme les élèves." />
+            text="MobileNet V3 repère les caractéristiques visuelles des images. À partir de vos corrections, le joueur IA apprend à les classer." />
         </div>
         <div className="settings-option">
           <label>
@@ -150,9 +157,9 @@ export default function RoomSettings({ allImages, active, disabled, onCreate }: 
 
       <TransferImage key={imageSet} visible={autoRun} images={images}
         accepted={accepted} onChange={setAccepted} />
-      <button type="button" className="btn primary settings-submit" disabled={!canCreate} onClick={create}>
-        {autoRun ? 'Préparer la salle' : 'Créer la salle'}
-        <ArrowForwardRounded />
+      <button type="button" className="btn primary settings-submit" disabled={!canCreate} aria-busy={pending} onClick={create}>
+        {pending ? <><span className="game-spinner" aria-hidden="true" />Création…</>
+          : <>{autoRun ? 'Préparer la salle' : 'Créer la salle'}<ArrowForwardRounded /></>}
       </button>
     </fieldset>
   )

@@ -4,7 +4,19 @@ import { defineConfig } from 'vitest/config'
 const backend = 'http://localhost:5000'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'lazy-module-urls',
+    // Keep retry URLs tied to this HTML build without preloading either module.
+    transformIndexHtml(_, { bundle }) {
+      const modules = bundle
+        ? Object.values(bundle).flatMap(chunk =>
+          chunk.type === 'chunk' && chunk.isDynamicEntry ? [[chunk.name, chunk.fileName]] : [])
+        : [['AIModel', 'src/components/AIModel.ts'], ['ScoreChart', 'src/components/ScoreChart.tsx']]
+      return modules.map(([name, file]) => ({
+        tag: 'meta', attrs: { name: 'module-' + name, content: '/' + file }
+      }))
+    }
+  }],
   server: {
     port: 3000,
     strictPort: true,

@@ -133,6 +133,49 @@
 
 .game-dialog .results-dialog { width: 940px; }
 
+.game-dialog .host-confirmation {
+    width: 534px;
+    padding: 28px 32px 26px;
+    font-size: 17px;
+    gap: 18px;
+}
+.host-confirmation h2 { font-size: 27px; letter-spacing: -.03em; }
+.host-action-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    background: var(--coral);
+    color: var(--red);
+    border-radius: 11px;
+}
+.host-action-rounds {
+    margin-top: 18px;
+    background: var(--paper);
+    padding: 15px 17px;
+    border-radius: 10px;
+    display: grid;
+    gap: 13px;
+    font-size: 16px;
+    font-weight: 620;
+    line-height: 1.32;
+    color: var(--green);
+}
+.host-action-rounds div { display: flex; align-items: center; gap: 9px; }
+.host-action-rounds div:last-child { color: var(--red); }
+.host-action-rounds svg { font-size: 20px; }
+.host-confirmation .host-action-time { margin-top: 14px; font-size: 16px; color: var(--muted); }
+.host-action-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 7px; }
+.host-action-buttons .btn { font-size: 16px; padding: .76em 1.1em; }
+.host-action-buttons .btn:last-child { background: var(--red); color: white; border-color: transparent; }
+.host-action-buttons .btn:last-child:enabled:hover { background: #93261e; }
+
+@media (max-width: 550px) {
+    .game-dialog .host-confirmation { padding: 20px; }
+    .host-confirmation h2 { font-size: 22px; }
+}
+
 .results-dialog .results-home {
     font-size: 16px;
     padding: 10px 17px;
@@ -157,9 +200,107 @@
     overflow-wrap: anywhere;
 }
 
-.chart-heading {
+.results-bar, .chart-heading {
+    display: flex;
+    align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
     padding-top: 4px;
+}
+
+.results-bar { color: var(--muted); font-size: 16px; font-weight: 520; }
+.results-bar [role="tablist"] {
+    display: flex;
+    padding: 4px;
+    border-radius: 10px;
+    background: #f3f2f6;
+    gap: 4px;
+}
+.results-bar [role="tab"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 37px;
+    padding: 7px 16px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    font-weight: 620;
+    line-height: 1.2;
+}
+.results-bar [role="tab"]:hover { color: var(--purple); }
+.results-bar [aria-selected="true"] {
+    color: var(--purple);
+    background: white;
+    box-shadow: 0 1px 4px rgb(27 25 38 / 14%);
+}
+.results-bar svg { font-size: 19px; }
+
+.game-dialog-body > .results-ranking {
+    flex-shrink: 1;
+    min-height: 110px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: var(--stroke);
+    border-radius: 12px;
+}
+.results-ranking table {
+    width: 100%;
+    border-spacing: 0;
+    font-size: clamp(16px, 2.35vh, 18px);
+    font-variant-numeric: tabular-nums;
+}
+.results-ranking :is(td, th) {
+    height: clamp(46px, 7.2vh, 55px);
+    padding: 9px clamp(10px, 1.7vw, 23px);
+    border-bottom: 1px solid var(--line);
+    text-align: right;
+    white-space: nowrap;
+}
+.results-ranking thead th {
+    position: sticky;
+    top: 0;
+    background: var(--paper);
+    height: 44px;
+    font-size: 15px;
+    font-weight: 550;
+    color: var(--muted);
+}
+.results-ranking tr > :first-child { width: 10%; text-align: center; }
+.results-ranking tr > :nth-child(2) {
+    width: 40%;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.results-ranking tbody th { font-weight: 570; }
+.results-ranking tbody tr:last-child > * { border-bottom: 0; }
+.results-ranking tbody td:last-child, .results-ranking [aria-current] th { font-weight: 700; }
+.results-ranking [aria-current] { background: var(--lavender); color: var(--purple); }
+.results-ranking small { margin-left: 8px; font-size: 14px; color: var(--muted); font-weight: 470; white-space: nowrap; }
+.results-first {
+    background: var(--lavender);
+    color: var(--purple);
+    font-size: 16px;
+    font-weight: 720;
+    border-radius: 8px;
+    padding: 4px 10px;
+}
+.results-ranking [data-sign="1"] { color: var(--green); }
+.results-ranking [data-sign="-1"] { color: var(--red); }
+
+@media (max-width: 620px) {
+    .game-dialog .results-dialog { margin: 8px; padding: 16px 12px; }
+    .results-dialog .dialog-heading, #end-rule { flex-wrap: wrap; gap: 8px; }
+    .results-dialog .dialog-heading h2 { font-size: 23px; min-width: 150px; }
+    .results-dialog .results-home { font-size: 14px; padding: 8px; }
+    .results-bar [role="tab"] { padding-inline: 8px; font-size: 14px; gap: 4px; }
+    .results-ranking :is(td, th) { padding-inline: 6px; }
+    .results-ranking thead th { font-size: 13px; white-space: normal; }
+    .results-ranking table { font-size: 15px; }
+    .results-ranking small { display: block; margin: 0; font-size: 12px; }
+    .results-first { padding: 3px 5px; font-size: 14px; }
 }
 
 .chart-heading h3 { font-size: 1.42em; margin-bottom: 0; }
@@ -199,6 +340,14 @@
     cursor: pointer;
 }
 
+.chart-no-predictions {
+    display: flex;
+    align-items: center;
+    height: 28px;
+    font-size: 14px;
+    font-weight: 550;
+    color: var(--muted);
+}
 .chart-legend button:hover { background: var(--paper); }
 .chart-legend button[aria-pressed="false"] { color: #716d7c; text-decoration: line-through; }
 .chart-legend button[aria-pressed="false"] svg { opacity: .45; }
@@ -211,6 +360,10 @@
 .chart-tip {
     position: absolute;
     pointer-events: none;
+    width: max-content;
+    max-width: min(100%, max(180px, 50% - 12px));
+    max-height: 100%;
+    overflow-wrap: anywhere;
     padding: 9px 12px;
     color: var(--ink);
     background: white;
@@ -222,10 +375,99 @@
     line-height: 1.3;
 }
 
+.chart-tip:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.chart-tip-players:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px 14px;
+    max-width: 100%;
+    margin-top: 3px;
+    overflow-y: auto;
+    font-weight: 600;
+}
+.chart-tip-players span:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.chart-tip-players svg { width: 23px; flex-shrink: 0; }
+
 .chart-tip img {
     display: block;
     width: 150px;
+    max-width: 100%;
+    flex-shrink: 0;
     height: clamp(90px, 15vh, 140px);
     object-fit: contain;
     margin: 6px auto;
+}
+
+.game-dialog .ranking-dialog {
+    --inset: 16px;
+    --row: 40px;
+    width: 430px;
+    padding: 0;
+    overflow: hidden;
+}
+.ranking-dialog .game-ranking { border: 0; flex-shrink: 1; }
+.ranking-dialog .game-ranking h2 { padding-block: 15px; font-size: 20px; line-height: 24px; }
+.ranking-dialog .ranking-actions {
+    display: flex;
+    position: absolute;
+    right: 7px;
+    top: 7px;
+    gap: 12px;
+    align-items: center;
+    color: var(--muted);
+}
+.ranking-actions .btn { width: 40px; height: 40px; padding: 0; }
+.ranking-dialog .game-empty { display: grid; place-items: center; }
+
+@media (max-width: 650px), (max-height: 500px) {
+    .game-dialog .game-dialog-body {
+        max-width: calc(100% - 20px);
+        max-height: calc(100dvh - 20px);
+        margin: 10px;
+        --space: 12px;
+    }
+    .game-dialog .rules-dialog, .game-dialog .host-confirmation { padding: 16px; }
+    .game-dialog .dialog-heading { gap: 9px; }
+    .game-dialog .dialog-heading h2 { font-size: 22px; }
+    .rules-steps li { padding-left: 38px; }
+    .rules-credits a, #end-rule strong, .chart-legend button { overflow-wrap: anywhere; min-width: 0; }
+    .game-dialog .results-dialog { padding: 12px; }
+    .results-dialog .results-home { white-space: nowrap; }
+    .results-bar { gap: 6px; }
+    .results-bar [role=tab] { padding-inline: 8px; gap: 5px; min-height: 40px; }
+    .results-ranking :is(td, th) { padding-inline: 5px; }
+    .results-ranking tr > :nth-child(2) { width: auto; }
+    .results-ranking tr > :first-child { width: 12%; }
+    .results-ranking .results-first { font-size: 14px; }
+    .chart-heading h3 { font-size: 19px; }
+    .score-toggle { min-height: 36px; }
+    .chart-legend button { min-height: 34px; height: auto; }
+    .chart-legend { max-height: 102px; }
+    .chart-plot { height: clamp(230px, 38dvh, 350px); }
+    .chart-tip img { height: 90px; }
+}
+@media (max-width: 440px) {
+    .game-dialog .results-dialog .dialog-heading h2 { flex-basis: 100%; }
+    .results-bar [role=tablist] { width: 100%; }
+    .results-bar [role=tab] { flex: 1; justify-content: center; }
+    .results-bar > span { margin-left: auto; font-size: 14px; }
+    .host-action-buttons { display: grid; gap: 8px; }
+    .game-dialog .ranking-dialog { --inset: 10px; }
+}
+@media (max-width: 360px) {
+    .results-bar [role=tab] { padding: 6px 4px; font-size: 13px; }
+    .results-ranking table { font-size: 13px; }
+    .results-ranking :is(td, th) { padding-inline: 4px; }
+    .game-dialog .results-dialog { padding-inline: 8px; }
+    .game-dialog .dialog-heading h2 { font-size: 20px; }
+    .rules-icon { display: none; }
 }

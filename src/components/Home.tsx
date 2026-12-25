@@ -1,15 +1,15 @@
 import PhotoStrip from './PhotoStrip'
 import { useEffect, useState } from 'react'
-import type { CreateRoom, ImageSets } from '../protocol'
+import { maxPseudoLength, normalizeIdentity, type CreateRoom, type ImageSets } from '../protocol'
 import Header from './Header'
 import RoomSettings from './RoomSettings'
-import RulesModal from './Modals/RulesModal'
 import './Home.css'
 
 type HomeProps = {
   allImages: ImageSets
   onRequestImages?: () => void
   disabled: boolean
+  pending?: boolean
   onEnter: (room: string, pseudo: string, options?: CreateRoom) => void
 }
 
@@ -19,6 +19,15 @@ const icons = {
   arrow: 'M3 12h17M13 5l7 7-7 7'
 }
 
+// Apply the existing length limit after normalization. Native maxLength
+// would cut pasted text before composing accents or collapsing whitespace.
+function limitPseudo(value: string) {
+  const normalized = normalizeIdentity(value)
+  if (normalized.length <= maxPseudoLength) return value
+  // Do not leave half a surrogate pair at the end of a truncated paste.
+  return normalized.slice(0, maxPseudoLength).replace(/[\uD800-\uDBFF]$/u, '')
+}
+
 function HomeIcon({ name }: {name: keyof typeof icons}) {
   return <svg aria-hidden="true" width="1.25em" height="1.25em" viewBox="0 0 24 24" fill="none"
     stroke="currentColor" strokeWidth={name === "arrow" ? 2.2 : 1.55} strokeLinecap="round" strokeLinejoin="round">
@@ -26,7 +35,7 @@ function HomeIcon({ name }: {name: keyof typeof icons}) {
   </svg>
 }
 
-export default function Home({ allImages, disabled, onEnter, onRequestImages }: HomeProps) {
+export default function Home({ allImages, disabled, pending = false, onEnter, onRequestImages }: HomeProps) {
   const [create, setCreate] = useState(false)
   const [settingsMounted, setSettingsMounted] = useState(false)
   useEffect(() => {
@@ -36,51 +45,62 @@ export default function Home({ allImages, disabled, onEnter, onRequestImages }: 
   const [pseudo, setPseudo] = useState('')
   const [joinCode, setJoinCode] = useState('')
   const [createCode, setCreateCode] = useState('')
-  const [rules, setRules] = useState(false)
   const code = create ? createCode : joinCode
-  const roomId = code.trim()
-  const name = pseudo.trim()
-  const unavailable = disabled || !roomId || !name
+  const roomId = normalizeIdentity(code)
+  const name = normalizeIdentity(pseudo)
+  const setCode = create ? setCreateCode : setJoinCode
+  const unavailable = disabled || pending || !roomId || !name
+
+  function join() {
+    if (create || unavailable) return
+    setJoinCode(roomId)
+    onEnter(roomId, name)
+  }
 
   return (
     <>
-      <Header onRules={() => setRules(true)} />
+      <Header />
       <main className={create ? 'home-create' : 'home-join'}>
         {!create && <section className="home-intro">
-          <h1>Dans la peau<br />d’une <span>IA</span></h1>
+          <h1>Dans la peau<br /> d’une <span>IA</span></h1>
           <p>Classez les images et découvrez la règle secrète du maître du jeu.</p>
           <PhotoStrip />
         </section>}
         <section className="panel home-form" aria-label={create ? 'Créer une salle' : 'Rejoindre une salle'}>
           <div className="home-switch" role="group" aria-label="Mode de jeu">
-            <button type="button" aria-pressed={!create} onClick={() => setCreate(false)}>Rejoindre</button>
-            <button type="button" aria-pressed={create} onClick={() => { setSettingsMounted(true); setCreate(true) }}>Créer</button>
+            <button type="button" disabled={pending} aria-pressed={!create} onClick={() => setCreate(false)}>Rejoindre</button>
+            <button type="button" disabled={pending} aria-pressed={create} onClick={() => { setSettingsMounted(true); setCreate(true) }}>Créer</button>
           </div>
           <div className="home-fields">
             <label>
               <span className="field-label">Pseudo</span>
               <span className="home-input">
                 <HomeIcon name="person" />
-                <input className="field-control" required value={pseudo} maxLength={15} onChange={e => setPseudo(e.target.value)} />
+                <input className="field-control" required disabled={pending} value={pseudo} onBlur={() => setPseudo(name)}
+                  onChange={e => setPseudo(limitPseudo(e.target.value))} />
               </span>
             </label>
             <label>
               <span className="field-label">Code de la salle</span>
               <span className="home-input">
                 <HomeIcon name="hash" />
-                <input className="field-control" required value={code} onChange={e => (create ? setCreateCode : setJoinCode)(e.target.value)} />
+                <input className="field-control" required disabled={pending} value={code} onChange={e => setCode(e.target.value)}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' && !event.repeat && !event.nativeEvent.isComposing) join()
+                  }}
+                  onBlur={() => setCode(roomId)} />
               </span>
             </label>
           </div>
-          {settingsMounted && <RoomSettings allImages={allImages} active={create} disabled={unavailable}
+          {settingsMounted && <RoomSettings allImages={allImages} active={create} disabled={unavailable} pending={create && pending}
             onCreate={settings => onEnter(roomId, name, { ...settings, roomId, pseudo: name })} />}
           {!create && <button type="button" className="btn primary join-button" disabled={unavailable}
-              onClick={() => onEnter(roomId, name)}>
-            Rejoindre la salle <HomeIcon name="arrow" />
+              aria-busy={pending} onClick={join}>
+            {pending ? <><span className="game-spinner" aria-hidden="true" />Connexion…</>
+              : <>Rejoindre la salle <HomeIcon name="arrow" /></>}
           </button>}
         </section>
       </main>
-      <RulesModal open={rules} handleClose={() => setRules(false)} />
     </>
   )
 }
